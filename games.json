@@ -41,5 +41,28 @@
     "thumbnail_alt": "A top-down arena with fighters inside a shrinking purple storm.",
     "url": "./games/live_games/battle-royale/",
     "page_url": "./play.html?game=battle-royale"
+  },
+  {
+    "id": "pong",
+    "title": "Pong",
+    "description": "Classic arcade table tennis against the computer or a second player. First to 7 points wins.",
+    "category": "Arcade",
+    "creator": "Copper Cloud",
+    "controls": [
+      "1 / 2: select 1-player or 2-player mode on the menu",
+      "W / S: move left paddle",
+      "Up / Down Arrows: move right paddle (2-player mode)",
+      "Space: play again after game over",
+      "Esc: return to menu"
+    ],
+    "aspect_ratio": [
+      800,
+      500
+    ],
+    "featured": true,
+    "thumbnail": "./games/site_games/pong/thumbnail.svg",
+    "thumbnail_alt": "Two white paddles on either side of a dashed center line bouncing a ball.",
+    "url": "./games/live_games/pong/",
+    "page_url": "./play.html?game=pong"
   }
 ]
