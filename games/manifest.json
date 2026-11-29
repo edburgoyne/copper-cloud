@@ -57,7 +57,7 @@
     "aspect_ratio": [800, 500],
     "version": "1.0.0",
     "published": true,
-    "featured": false,
+    "featured": true,
     "source": "games/site_games/pong/main.py",
     "assets": "games/site_games/pong/assets",
     "thumbnail": "games/site_games/pong/thumbnail.svg",
