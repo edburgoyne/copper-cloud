@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200" width="600" height="400" role="img" aria-labelledby="t">
+  <title id="t">Iron Vanguard: Halloween - game thumbnail</title>
+  <clipPath id="round"><rect width="300" height="200" rx="16"/></clipPath>
+  <g clip-path="url(#round)">
+
+<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#12081e"/><stop offset="1" stop-color="#6e3240"/></linearGradient></defs>
+<rect width="300" height="200" fill="url(#sky)"/>
+<circle cx="240" cy="42" r="26" fill="#faf5dc"/><circle cx="252" cy="36" r="22" fill="#1a0c22"/>
+<g fill="#28141e"><path d="M10 50 l14 6 l-6 -10 z"/><path d="M60 30 l12 5 l-5 -8 z"/></g>
+<g fill="#3c3c46"><rect x="20" y="130" width="16" height="30"/><circle cx="28" cy="130" r="8"/><rect x="250" y="134" width="14" height="26"/><circle cx="257" cy="134" r="7"/></g>
+<rect y="158" width="300" height="42" fill="#34261c"/><rect y="156" width="300" height="5" fill="#5a3c22"/>
+<g fill="#e6781e"><ellipse cx="58" cy="152" rx="13" ry="10"/><ellipse cx="228" cy="152" rx="11" ry="9"/></g>
+<g transform="translate(196 86)">
+  <rect x="-7" y="30" width="14" height="44" fill="#285a28"/>
+  <ellipse cx="0" cy="0" rx="44" ry="34" fill="#ff8220"/>
+  <path d="M-15 -34 A15 34 0 0 0 -15 34 M15 -34 A15 34 0 0 1 15 34" fill="none" stroke="#c85a0a" stroke-width="3"/>
+  <path d="M-26 -8 h14 l-7 -12 z M12 -8 h14 l-7 -12 z" fill="#ffe65a"/>
+  <path d="M-28 10 h56 l-10 9 l-9 -7 l-9 7 l-9 -7 l-9 7 z" fill="#ffe65a"/>
+  <path d="M-20 -32 v-14 l10 8 l10 -12 l10 12 l10 -8 v14 z" fill="#ffd23c"/>
+</g>
+<g transform="translate(86 124)">
+  <rect x="-8" y="0" width="7" height="22" fill="#282838"/><rect x="2" y="0" width="7" height="22" fill="#282838"/>
+  <rect x="-11" y="-24" width="22" height="26" rx="5" fill="#468cff"/>
+  <circle cx="0" cy="-32" r="9" fill="#ebc8aa"/>
+  <path d="M-14 -38 h28 l-12 -26 z" fill="#28143c"/><rect x="-10" y="-41" width="20" height="4" fill="#ff8c28"/>
+  <rect x="2" y="-16" width="30" height="6" rx="2" fill="#ff46e6"/>
+</g>
+<g stroke="#ff46e6" stroke-width="4" stroke-linecap="round"><line x1="124" y1="111" x2="140" y2="109"/></g>
+<circle cx="150" cy="108" r="6" fill="#ffffff"/>
+
+    <rect y="162" width="300" height="38" fill="#1e0e26" opacity="0.92"/>
+    <text x="150" y="189" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="bold" text-anchor="middle" fill="#ff8c28">Iron Vanguard: Halloween</text>
+  </g>
+</svg>
