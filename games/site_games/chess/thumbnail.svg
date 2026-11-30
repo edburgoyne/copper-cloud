@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200" width="600" height="400" role="img" aria-labelledby="t">
+  <title id="t">Chess - game thumbnail</title>
+  <clipPath id="round"><rect width="300" height="200" rx="16"/></clipPath>
+  <g clip-path="url(#round)">
+
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a2c36"/><stop offset="1" stop-color="#16171e"/></linearGradient></defs>
+<rect width="300" height="200" fill="url(#bg)"/>
+<g transform="translate(30 30) skewX(-12)">
+  <g fill="#f0d9b5"><rect x="0" y="0" width="34" height="34"/><rect x="68" y="0" width="34" height="34"/><rect x="136" y="0" width="34" height="34"/><rect x="34" y="34" width="34" height="34"/><rect x="102" y="34" width="34" height="34"/><rect x="170" y="34" width="34" height="34"/><rect x="0" y="68" width="34" height="34"/><rect x="68" y="68" width="34" height="34"/><rect x="136" y="68" width="34" height="34"/><rect x="34" y="102" width="34" height="34"/><rect x="102" y="102" width="34" height="34"/><rect x="170" y="102" width="34" height="34"/></g>
+  <g fill="#b58863"><rect x="34" y="0" width="34" height="34"/><rect x="102" y="0" width="34" height="34"/><rect x="170" y="0" width="34" height="34"/><rect x="0" y="34" width="34" height="34"/><rect x="68" y="34" width="34" height="34"/><rect x="136" y="34" width="34" height="34"/><rect x="34" y="68" width="34" height="34"/><rect x="102" y="68" width="34" height="34"/><rect x="170" y="68" width="34" height="34"/><rect x="0" y="102" width="34" height="34"/><rect x="68" y="102" width="34" height="34"/><rect x="136" y="102" width="34" height="34"/></g>
+</g>
+<g transform="translate(96 46)">
+  <path d="M-22 92 h44 l-3 -10 h-38 z" fill="#faf6ec" stroke="#342c26" stroke-width="2"/>
+  <path d="M-14 82 l3 -30 h22 l3 30 z" fill="#faf6ec" stroke="#342c26" stroke-width="2"/>
+  <ellipse cx="0" cy="50" rx="20" ry="7" fill="#faf6ec" stroke="#342c26" stroke-width="2"/>
+  <path d="M-4 18 h8 v8 h8 v8 h-8 v10 h-8 v-10 h-8 v-8 h8 z" fill="#faf6ec" stroke="#342c26" stroke-width="2"/>
+</g>
+<g transform="translate(204 50)">
+  <rect x="-24" y="76" width="48" height="12" rx="3" fill="#464a56" stroke="#101016" stroke-width="2"/>
+  <rect x="-16" y="40" width="32" height="38" rx="5" fill="#464a56" stroke="#101016" stroke-width="2"/>
+  <rect x="-18" y="16" width="36" height="26" rx="5" fill="#464a56" stroke="#101016" stroke-width="2"/>
+  <circle cx="-8" cy="28" r="4" fill="#ff463c"/><circle cx="8" cy="28" r="4" fill="#ff463c"/>
+  <path d="M-16 16 l3 -12 l4 12 M-3 16 l3 -14 l3 14 M10 16 l4 -12 l3 12" fill="#ff463c"/>
+</g>
+<path d="M130 70 q30 -30 50 0" fill="none" stroke="#ffd66e" stroke-width="3" stroke-dasharray="5 4"/>
+<path d="M176 64 l6 6 l-9 2 z" fill="#ffd66e"/>
+
+    <rect y="162" width="300" height="38" fill="#2a2c36" opacity="0.92"/>
+    <text x="150" y="189" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="bold" text-anchor="middle" fill="#ffd66e">Chess</text>
+  </g>
+</svg>

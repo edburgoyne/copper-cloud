@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200" width="600" height="400" role="img" aria-labelledby="t">
+  <title id="t">Cookie Bakery Tycoon - game thumbnail</title>
+  <clipPath id="round"><rect width="300" height="200" rx="16"/></clipPath>
+  <g clip-path="url(#round)">
+
+<defs><radialGradient id="glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#ffe9a8"/><stop offset="1" stop-color="#f1e0c3" stop-opacity="0"/></radialGradient></defs>
+<rect width="300" height="200" fill="#f1e0c3"/>
+<g stroke="#e9d6b4" stroke-width="2"><path d="M0 20 H300 M0 44 H300 M0 68 H300 M0 92 H300 M0 116 H300 M0 140 H300"/></g>
+<circle cx="120" cy="82" r="70" fill="url(#glow)"/>
+<circle cx="120" cy="82" r="56" fill="#c48c50"/><circle cx="120" cy="82" r="56" fill="none" stroke="#96643a" stroke-width="5"/>
+<g fill="#5a371a"><circle cx="96" cy="62" r="7"/><circle cx="130" cy="56" r="6"/><circle cx="148" cy="80" r="7"/><circle cx="104" cy="96" r="6"/><circle cx="128" cy="108" r="7"/><circle cx="88" cy="80" r="4"/><circle cx="150" cy="104" r="4"/></g>
+<g fill="#78502a"><circle cx="190" cy="70" r="3"/><circle cx="196" cy="94" r="2"/><circle cx="60" cy="120" r="3"/></g>
+<g font-family="Georgia, serif" font-weight="bold" fill="#8a5a30"><text x="182" y="54" font-size="16">+1</text><text x="58" y="40" font-size="13">+1</text><text x="200" y="120" font-size="14">+5</text></g>
+<circle cx="248" cy="52" r="24" fill="#ffd250" opacity="0.4"/><circle cx="248" cy="52" r="16" fill="#ffd750"/><circle cx="248" cy="52" r="16" fill="none" stroke="#c8961e" stroke-width="3"/>
+<g fill="#82501a"><circle cx="243" cy="47" r="2"/><circle cx="252" cy="55" r="2"/></g>
+<rect x="230" y="92" width="56" height="44" rx="6" fill="#fffae8" stroke="#e1af3c" stroke-width="2"/>
+<rect x="238" y="100" width="40" height="6" rx="2" fill="#5a3c23"/><rect x="238" y="112" width="26" height="4" rx="2" fill="#a07850"/><rect x="238" y="122" width="34" height="4" rx="2" fill="#a07850"/>
+
+    <rect y="162" width="300" height="38" fill="#f1e0c3" opacity="0.92"/>
+    <text x="150" y="189" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="bold" text-anchor="middle" fill="#8a5a30">Cookie Bakery Tycoon</text>
+  </g>
+</svg>

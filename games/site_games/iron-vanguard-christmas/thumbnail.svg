@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200" width="600" height="400" role="img" aria-labelledby="t">
+  <title id="t">Iron Vanguard: Christmas - game thumbnail</title>
+  <clipPath id="round"><rect width="300" height="200" rx="16"/></clipPath>
+  <g clip-path="url(#round)">
+
+<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e1432"/><stop offset="1" stop-color="#465a8c"/></linearGradient></defs>
+<rect width="300" height="200" fill="url(#sky)"/>
+<circle cx="246" cy="40" r="22" fill="#faf5dc"/>
+<g fill="#5a3228"><rect x="6" y="112" width="44" height="46"/><rect x="250" y="118" width="40" height="40"/></g>
+<g fill="#ffffff"><path d="M0 112 h56 l-28 -26 z"/><path d="M244 118 h52 l-26 -24 z"/></g>
+<g><circle cx="12" cy="114" r="2.5" fill="#ff3c3c"/><circle cx="22" cy="114" r="2.5" fill="#3cdc5a"/><circle cx="32" cy="114" r="2.5" fill="#ffdc3c"/><circle cx="42" cy="114" r="2.5" fill="#50a0ff"/></g>
+<rect x="20" y="126" width="14" height="12" fill="#ffdc78"/>
+<rect y="158" width="300" height="42" fill="#d2dcea"/><rect y="156" width="300" height="6" fill="#ffffff"/>
+<g transform="translate(200 158)">
+  <circle cx="0" cy="-22" r="26" fill="#f0f6ff"/><circle cx="0" cy="-62" r="19" fill="#f0f6ff"/><circle cx="0" cy="-92" r="14" fill="#f0f6ff"/>
+  <path d="M-18 -66 l-30 -14 l26 2 z M18 -66 l30 -14 l-26 2 z" fill="#a0d2f0"/>
+  <path d="M0 -92 l-18 3 l18 5 z" fill="#ff8c28"/>
+  <circle cx="-5" cy="-97" r="3" fill="#c81e1e"/><circle cx="5" cy="-97" r="3" fill="#c81e1e"/>
+  <rect x="-13" y="-122" width="26" height="18" fill="#19191e"/><rect x="-19" y="-106" width="38" height="5" fill="#19191e"/><rect x="-13" y="-109" width="26" height="4" fill="#c81e1e"/>
+</g>
+<g transform="translate(90 134)">
+  <rect x="-8" y="0" width="7" height="22" fill="#282838"/><rect x="2" y="0" width="7" height="22" fill="#282838"/>
+  <rect x="-11" y="-24" width="22" height="26" rx="5" fill="#468cff"/>
+  <circle cx="0" cy="-32" r="9" fill="#ebc8aa"/>
+  <path d="M-11 -38 h22 l-24 -14 z" fill="#dc2828"/><rect x="-11" y="-41" width="22" height="5" rx="2" fill="#ffffff"/><circle cx="-13" cy="-52" r="4" fill="#ffffff"/>
+  <rect x="2" y="-16" width="30" height="6" rx="2" fill="#3c3c40"/>
+</g>
+<g fill="#ffffff"><circle cx="134" cy="120" r="5"/><circle cx="150" cy="116" r="5"/></g>
+<g fill="#ffffff" opacity="0.9"><circle cx="40" cy="30" r="2"/><circle cx="90" cy="60" r="2"/><circle cx="140" cy="24" r="2"/><circle cx="180" cy="70" r="2"/><circle cx="120" cy="90" r="1.5"/><circle cx="70" cy="96" r="1.5"/></g>
+
+    <rect y="162" width="300" height="38" fill="#0e1632" opacity="0.92"/>
+    <text x="150" y="189" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="bold" text-anchor="middle" fill="#ff4a4a">Iron Vanguard: Christmas</text>
+  </g>
+</svg>
