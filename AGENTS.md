@@ -1,7 +1,7 @@
 # Copper Cloud coding-agent instructions
 
 ## Purpose and authority
-Copper Cloud is a browser arcade built from Pygame games with Pygbag and published through GitHub Pages. Its long-term vision includes a Game Studio for editing, running, saving, and submitting games for manual review and publishing. Do not mistake planned features for implemented features.
+Copper Cloud is a browser arcade built from Pygame games with Pygbag and published on both GitHub Pages and Cloudflare. Its long-term vision includes a Game Studio for editing, running, saving, and submitting games for manual review and publishing. Do not mistake planned features for implemented features.
 
 Read `docs/VISION.md` for product direction. For a story ID, locate the entry in `docs/board.json`, then read its linked `docs/stories/<ID>.md` specification. `docs/backlog.json` holds ideas and stories not yet moved to active work.
 
@@ -15,6 +15,10 @@ The two JSON files are authoritative for story ID, title, status, and specificat
 5. If implementation is ready for manual QA, set status to `testing` in `docs/board.json`. Update the story Markdown's implementation notes and verification notes with what actually changed and what was checked. Clearly identify unverified behavior.
 6. If blocked or a critical check fails, do not mark it `testing`; leave it `in_progress`, document the blocker, and report it.
 7. Only set status to `complete` after the user explicitly approves that story. Record the approval in QA notes. If the user reports a failure, make the requested fix and return it to `testing` after quick checks.
+
+If a story contains a genuinely unresolved decision that affects data integrity, permissions, or architecture, ask me before making that decision.
+
+If a story is not clear enough, instead of inventing something, ask me for more clarification
 
 Never commit, push, deploy, or publish. The user owns all Git commits. Ask before changing architecture, authentication/authorization rules, privacy/security boundaries, publishing authority, or product behavior not specified in the story. Do not ask for approval for ordinary implementation choices.
 

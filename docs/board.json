@@ -1,3 +1,22 @@
 {
-  "stories": []
+  "stories": [
+    {
+      "id": "SUB-001",
+      "title": "Restore production submission schema and user submission workflows",
+      "status": "ready",
+      "priority": "critical",
+      "depends_on": [],
+      "spec": "docs/stories/SUB-001.md"
+    },
+    {
+      "id": "REV-001",
+      "title": "Restore reviewer queue loading",
+      "status": "ready",
+      "priority": "critical",
+      "depends_on": [
+        "SUB-001"
+      ],
+      "spec": "docs/stories/REV-001.md"
+    }
+  ]
 }
