@@ -58,12 +58,16 @@ export async function removeCover(client, path) {
   if (error) throw error;
 }
 
-export async function createSubmission(client, fields, sourceCode, coverFile = null) {
+export async function createSubmission(client, projectId, fields, sourceCode, coverFile = null) {
   if (!client) throw new Error("Submission is temporarily unavailable. Please try again later.");
   const { data: sessionData, error: sessionError } = await client.auth.getSession();
   if (sessionError) throw sessionError;
   if (!sessionData.session?.user?.id) throw new Error("You must be logged in to submit a game.");
   const clean = validateSubmission(fields, sourceCode);
+  if (!projectId) throw inputError("Choose a saved project before submitting.");
+  const { data: existing, error: lookupError } = await client.from("game_submissions")
+    .select("id,status,cover_image_path,updated_at").eq("source_project_id", projectId).maybeSingle();
+  if (lookupError) throw lookupError;
   let path = null;
   if (coverFile) {
     const extension = coverExtension(coverFile);
@@ -79,14 +83,27 @@ export async function createSubmission(client, fields, sourceCode, coverFile = n
     if (error) throw error;
   }
   try {
-    const { data, error } = await client.rpc("submit_game", {
+    const { data, error } = await client.rpc(existing ? "resubmit_game" : "submit_game", existing ? {
+      p_submission_id: existing.id,
+      p_project_id: projectId,
+      p_expected_updated_at: existing.updated_at,
       p_title: clean.title,
       p_description: clean.description,
       p_controls: clean.controls,
       p_source_code: sourceCode,
       p_cover_image_path: path,
+    } : {
+      p_title: clean.title,
+      p_description: clean.description,
+      p_controls: clean.controls,
+      p_source_code: sourceCode,
+      p_cover_image_path: path,
+      p_project_id: projectId,
     });
     if (error) throw error;
+    if (existing?.cover_image_path && existing.cover_image_path !== path) {
+      try { await removeCover(client, existing.cover_image_path); } catch { /* Retired cover cleanup is best effort after commit. */ }
+    }
     return data;
   } catch (error) {
     if (path) {
@@ -96,54 +113,10 @@ export async function createSubmission(client, fields, sourceCode, coverFile = n
   }
 }
 
-export async function updateSubmission(client, submission, fields, sourceCode, { coverFile = null, removeCurrentCover = false } = {}) {
-  if (!client || !submission?.id) throw new Error("Submission could not be loaded. Return to My Games and try again.");
-  const { data: sessionData, error: sessionError } = await client.auth.getSession();
-  if (sessionError) throw sessionError;
-  if (!sessionData.session?.user?.id) throw new Error("You must be logged in to edit this submission.");
-  const clean = validateSubmission(fields, sourceCode);
-  if (coverFile && removeCurrentCover) throw inputError("Choose either a new cover image or remove the current image.");
-  let path = null;
-  if (coverFile) {
-    const extension = coverExtension(coverFile);
-    const objectId = globalThis.crypto?.randomUUID?.();
-    if (!objectId) throw new Error("Secure cover uploads are unavailable in this browser. Try a modern browser over HTTPS.");
-    path = `${sessionData.session.user.id}/${objectId}.${extension}`;
-    const { error } = await client.storage.from(COVER_BUCKET).upload(path, coverFile, { contentType: coverFile.type, cacheControl: "3600", upsert: false });
-    if (error) throw error;
-  }
-  let updatedAt;
-  try {
-    const { data, error } = await client.rpc("edit_submission", {
-      p_submission_id: submission.id,
-      p_title: clean.title,
-      p_description: clean.description,
-      p_controls: clean.controls,
-      p_source_code: sourceCode,
-      p_cover_image_path: path,
-      p_remove_cover: Boolean(removeCurrentCover),
-    });
-    if (error) throw error;
-    updatedAt = data;
-  } catch (error) {
-    if (path) {
-      try { await removeCover(client, path); } catch { /* Best-effort removal for a replacement rejected by the RPC. */ }
-    }
-    throw error;
-  }
-  if ((path || removeCurrentCover) && submission.cover_image_path && submission.cover_image_path !== path) {
-    try { await removeCover(client, submission.cover_image_path); } catch { /* Old private objects are harmless if cleanup is temporarily unavailable. */ }
-  }
-  return {
-    updatedAt,
-    coverImagePath: path || removeCurrentCover ? path : submission.cover_image_path,
-  };
-}
-
 export async function listUserSubmissions(client, userId) {
   if (!client || !userId) return [];
   const { data, error } = await client.from("game_submissions")
-    .select("id,user_id,title,description,controls,status,created_at,updated_at,cover_image_path")
+    .select("id,user_id,title,description,controls,status,created_at,updated_at,cover_image_path,source_project_id")
     .eq("user_id", userId)
     .order("created_at", { ascending: false });
   if (error) throw error;

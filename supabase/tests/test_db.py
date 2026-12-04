@@ -83,6 +83,14 @@ class SupabaseDatabaseTests(unittest.TestCase):
         return user
 
     def rpc(self, user, name, body):
+        if name == "submit_game" and "p_project_id" not in body:
+            body = body | {"p_project_id": str(uuid.uuid4())}
+        if name == "resubmit_game" and "p_project_id" not in body and body.get("p_submission_id"):
+            row = self.sql("SELECT source_project_id,updated_at FROM public.game_submissions WHERE id=%s", (body["p_submission_id"],))
+            body = body | {"p_project_id": str(row[0][0]) if row and row[0][0] else str(uuid.uuid4()), "p_expected_updated_at": row[0][1].isoformat() if row else None, "p_cover_image_path": None}
+        if name == "resubmit_game":
+            body = {key: value for key, value in body.items() if key != "p_remove_cover"}
+            body.setdefault("p_cover_image_path", None)
         return api(f"{self.api_base}/rpc/{name}", body, user.get("token") if user else None)
 
     def storage_request(self, user, path, payload=None, mime="application/octet-stream", method="POST"):
@@ -109,7 +117,7 @@ class SupabaseDatabaseTests(unittest.TestCase):
             return error.code, body
 
     def submit(self, user, **overrides):
-        values = VALID | overrides
+        values = VALID | {"p_project_id": str(uuid.uuid4())} | overrides
         status, data = self.rpc(user, "submit_game", values)
         return status, data
 
@@ -144,8 +152,8 @@ class SupabaseDatabaseTests(unittest.TestCase):
               (SELECT count(*) FROM pg_constraint WHERE conrelid IN ('public.profiles'::regclass,'public.game_submissions'::regclass,'public.submission_events'::regclass)),
               (SELECT count(*) FROM pg_policies WHERE schemaname='public'),
               (SELECT count(*) FROM pg_trigger WHERE tgrelid IN ('auth.users'::regclass,'public.game_submissions'::regclass) AND NOT tgisinternal),
-              has_function_privilege('authenticated','public.submit_game(text,text,text,text)','EXECUTE'),
-              has_function_privilege('anon','public.submit_game(text,text,text,text)','EXECUTE'),
+              has_function_privilege('authenticated','public.submit_game(text,text,text,text,text,uuid)','EXECUTE'),
+              has_function_privilege('anon','public.submit_game(text,text,text,text,text,uuid)','EXECUTE'),
               has_function_privilege('authenticated','public.decide_submission(uuid,text,text)','EXECUTE')
         """)[0]
         self.assertEqual(row[0], 3)
@@ -157,18 +165,20 @@ class SupabaseDatabaseTests(unittest.TestCase):
             SELECT
               has_function_privilege('authenticated','public.change_username(text)','EXECUTE'),
               has_function_privilege('anon','public.change_username(text)','EXECUTE'),
-              has_function_privilege('authenticated','public.edit_submission(uuid,text,text,text,text)','EXECUTE'),
-              has_function_privilege('anon','public.edit_submission(uuid,text,text,text,text)','EXECUTE'),
-              has_function_privilege('authenticated','public.submit_game(text,text,text,text,text)','EXECUTE'),
-              has_function_privilege('anon','public.submit_game(text,text,text,text,text)','EXECUTE'),
-              has_function_privilege('authenticated','public.edit_submission(uuid,text,text,text,text,text,boolean)','EXECUTE'),
-              has_function_privilege('anon','public.edit_submission(uuid,text,text,text,text,text,boolean)','EXECUTE'),
+              has_function_privilege('authenticated','public.resubmit_game(uuid,uuid,timestamp with time zone,text,text,text,text,text)','EXECUTE'),
+              has_function_privilege('anon','public.resubmit_game(uuid,uuid,timestamp with time zone,text,text,text,text,text)','EXECUTE'),
+              has_function_privilege('authenticated','public.submit_game(text,text,text,text,text,uuid)','EXECUTE'),
+              has_function_privilege('anon','public.submit_game(text,text,text,text,text,uuid)','EXECUTE'),
+              to_regprocedure('public.submit_game(text,text,text,text)') IS NULL,
+              to_regprocedure('public.submit_game(text,text,text,text,text)') IS NULL,
+              to_regprocedure('public.edit_submission(uuid,text,text,text,text)') IS NULL,
+              to_regprocedure('public.edit_submission(uuid,text,text,text,text,text,boolean)') IS NULL,
               has_function_privilege('authenticated','public.review_submission(uuid,text,text)','EXECUTE'),
               has_function_privilege('anon','public.review_submission(uuid,text,text)','EXECUTE'),
               has_function_privilege('authenticated','public.get_submission_feedback(uuid)','EXECUTE'),
               has_function_privilege('anon','public.get_submission_feedback(uuid)','EXECUTE')
         """)[0]
-        self.assertEqual(rpc_grants, (True, False, True, False, True, False, True, False, True, False, True, False))
+        self.assertEqual(rpc_grants, (True, False, True, False, True, False, True, True, True, True, True, False, True, False))
 
     def test_signup_profile_username_rules_and_casefold_uniqueness(self):
         player = self.account()
@@ -227,8 +237,8 @@ class SupabaseDatabaseTests(unittest.TestCase):
             "p_controls": VALID["p_controls"],
             "p_source_code": exact_limit,
         }
-        self.assertEqual(self.rpc(player, "edit_submission", update)[0], 204)
-        self.assertGreaterEqual(self.rpc(player, "edit_submission", update | {"p_source_code": "x" * 5242881})[0], 400)
+        self.assertEqual(self.rpc(player, "resubmit_game", update)[0], 200)
+        self.assertGreaterEqual(self.rpc(player, "resubmit_game", update | {"p_source_code": "x" * 5242881})[0], 400)
 
     def test_private_cover_upload_submission_and_reviewer_access(self):
         player, other, reviewer = self.account(), self.account(), self.account("admin")
@@ -241,7 +251,7 @@ class SupabaseDatabaseTests(unittest.TestCase):
         self.assertEqual(self.sql("SELECT cover_image_path FROM public.game_submissions WHERE id=%s", (submission,))[0][0], path)
 
         unchanged = VALID | {"p_submission_id": submission, "p_title": "Cover Test Updated"}
-        self.assertEqual(self.rpc(player, "edit_submission", unchanged)[0], 204)
+        self.assertEqual(self.rpc(player, "resubmit_game", unchanged)[0], 200)
         self.assertEqual(self.sql("SELECT cover_image_path FROM public.game_submissions WHERE id=%s", (submission,))[0][0], path)
 
         sign_path = f"object/sign/submission-covers/{quote(path)}"
@@ -265,15 +275,15 @@ class SupabaseDatabaseTests(unittest.TestCase):
             "p_cover_image_path": replacement,
             "p_remove_cover": False,
         }
-        self.assertGreaterEqual(self.rpc(other, "edit_submission", edit_with_cover)[0], 400)
-        self.assertEqual(self.rpc(player, "edit_submission", edit_with_cover)[0], 200)
+        self.assertGreaterEqual(self.rpc(other, "resubmit_game", edit_with_cover)[0], 400)
+        self.assertEqual(self.rpc(player, "resubmit_game", edit_with_cover)[0], 200)
         self.assertEqual(self.sql("SELECT cover_image_path FROM public.game_submissions WHERE id=%s", (submission,))[0][0], replacement)
-        self.assertEqual(self.rpc(player, "edit_submission", edit_with_cover | {"p_cover_image_path": None, "p_remove_cover": True})[0], 200)
+        self.assertEqual(self.rpc(player, "resubmit_game", edit_with_cover | {"p_cover_image_path": None, "p_remove_cover": True})[0], 200)
         self.assertIsNone(self.sql("SELECT cover_image_path FROM public.game_submissions WHERE id=%s", (submission,))[0][0])
         self.assertIn(self.storage_request(player, f"object/submission-covers/{quote(replacement)}", None, method="DELETE")[0], (200, 204))
 
     def create_submission_with_cover(self, user, path):
-        values = VALID | {"p_cover_image_path": path}
+        values = VALID | {"p_cover_image_path": path, "p_project_id": str(uuid.uuid4())}
         status, data = self.rpc(user, "submit_game", values)
         self.assertEqual(status, 200, data)
         return data
@@ -286,18 +296,65 @@ class SupabaseDatabaseTests(unittest.TestCase):
         self.assertEqual(status, 204, data)
         self.create_submission(player, p_title="Cloud Fourth")
 
+    def test_project_linked_resubmission_preserves_id_and_events_and_rejects_other_owner(self):
+        player, other = self.account(), self.account()
+        project_id = str(uuid.uuid4())
+        submission_id = self.create_submission(player, p_project_id=project_id)
+        original_events = self.events(submission_id)
+        body = {
+            "p_submission_id": submission_id, "p_project_id": project_id,
+            "p_expected_updated_at": self.sql("SELECT updated_at FROM public.game_submissions WHERE id=%s", (submission_id,))[0][0].isoformat(),
+            "p_title": "Cloud Hopper Revised", "p_description": VALID["p_description"],
+            "p_controls": VALID["p_controls"], "p_source_code": "print('saved revision')",
+            "p_cover_image_path": None,
+        }
+        self.assertGreaterEqual(self.rpc(other, "resubmit_game", body)[0], 400)
+        self.assertEqual(self.rpc(player, "resubmit_game", body)[0], 200)
+        self.assertEqual(self.sql("SELECT id,source_project_id,status,source_code FROM public.game_submissions WHERE source_project_id=%s", (project_id,))[0],
+                         (uuid.UUID(submission_id), uuid.UUID(project_id), "submitted", "print('saved revision')"))
+        self.assertGreater(len(self.events(submission_id)), len(original_events))
+        self.assertIn("resubmitted", [event[0] for event in self.events(submission_id)])
+        self.assertEqual(self.sql("SELECT count(*) FROM public.game_submissions WHERE user_id=%s AND source_project_id=%s", (player["id"], project_id))[0][0], 1)
+        self.assertGreaterEqual(self.rpc(player, "resubmit_game", body)[0], 400, "stale concurrent resubmission must be rejected")
+        self.assertGreaterEqual(self.submit(player, p_project_id=project_id)[0], 400, "a project cannot create a duplicate submission")
+
+    def test_unchanged_resubmission_advances_version_and_records_event(self):
+        player = self.account()
+        project_id = str(uuid.uuid4())
+        submission_id = self.create_submission(player, p_project_id=project_id)
+        before = self.sql("SELECT updated_at FROM public.game_submissions WHERE id=%s", (submission_id,))[0][0]
+        body = {"p_submission_id": submission_id, "p_project_id": project_id,
+                "p_expected_updated_at": before.isoformat(), "p_title": VALID["p_title"],
+                "p_description": VALID["p_description"], "p_controls": VALID["p_controls"],
+                "p_source_code": VALID["p_source_code"], "p_cover_image_path": None}
+        self.assertEqual(self.rpc(player, "resubmit_game", body)[0], 200)
+        after = self.sql("SELECT updated_at FROM public.game_submissions WHERE id=%s", (submission_id,))[0][0]
+        self.assertGreater(after, before)
+        self.assertEqual(self.events(submission_id)[-1][0], "resubmitted")
+        self.assertGreaterEqual(self.rpc(player, "resubmit_game", body)[0], 400, "the old version token must be stale")
+
+    def test_rejected_submission_can_be_resubmitted_without_losing_rejection_event(self):
+        player, super_admin = self.account(), self.account("super_admin")
+        project_id = str(uuid.uuid4())
+        submission = self.create_submission(player, p_project_id=project_id)
+        self.assertEqual(self.rpc(super_admin, "decide_submission", {"p_submission_id": submission, "p_decision": "reject", "p_feedback": "Try again"})[0], 204)
+        body = {"p_submission_id": submission, "p_project_id": project_id, "p_expected_updated_at": self.sql("SELECT updated_at FROM public.game_submissions WHERE id=%s", (submission,))[0][0].isoformat(), "p_title": VALID["p_title"], "p_description": VALID["p_description"], "p_controls": VALID["p_controls"], "p_source_code": "print('retry')", "p_cover_image_path": None}
+        self.assertEqual(self.rpc(player, "resubmit_game", body)[0], 200)
+        self.assertEqual(self.sql("SELECT status FROM public.game_submissions WHERE id=%s", (submission,))[0][0], "submitted")
+        self.assertIn("rejected", [event[0] for event in self.events(submission)])
+
     def test_edit_owner_only_content_events_and_updated_at_rules(self):
         player, other = self.account(), self.account()
         submission_id = self.create_submission(player)
         edit_body = {"p_submission_id": submission_id, "p_title": "Someone Else", "p_description": VALID["p_description"], "p_controls": VALID["p_controls"], "p_source_code": VALID["p_source_code"]}
-        self.assertGreaterEqual(self.rpc(other, "edit_submission", edit_body)[0], 400)
+        self.assertGreaterEqual(self.rpc(other, "resubmit_game", edit_body)[0], 400)
         before = self.sql("SELECT updated_at FROM public.game_submissions WHERE id=%s", (submission_id,))[0][0]
         owner_body = edit_body | {"p_title": VALID["p_title"]}
-        self.assertEqual(self.rpc(player, "edit_submission", owner_body)[0], 204)
+        self.assertEqual(self.rpc(player, "resubmit_game", owner_body)[0], 200)
         same = self.sql("SELECT updated_at FROM public.game_submissions WHERE id=%s", (submission_id,))[0][0]
         self.assertEqual(before, same)
         changed_body = owner_body | {"p_title": "Cloud Hopper Plus", "p_source_code": "print('updated')"}
-        self.assertEqual(self.rpc(player, "edit_submission", changed_body)[0], 204)
+        self.assertEqual(self.rpc(player, "resubmit_game", changed_body)[0], 200)
         after = self.sql("SELECT updated_at FROM public.game_submissions WHERE id=%s", (submission_id,))[0][0]
         self.assertGreaterEqual(after, before)
         event_types = [row[0] for row in self.events(submission_id)]
@@ -310,14 +367,21 @@ class SupabaseDatabaseTests(unittest.TestCase):
         status, data = self.rpc(admin, "review_submission", {"p_submission_id": requested, "p_recommendation": "request_changes", "p_feedback": "Add scoring"})
         self.assertEqual(status, 204, data)
         body = {"p_submission_id": requested, "p_title": "Scored Game", "p_description": "desc", "p_controls": "keys", "p_source_code": "print('ok')"}
-        self.assertEqual(self.rpc(player, "edit_submission", body)[0], 204)
+        self.assertEqual(self.rpc(player, "resubmit_game", body)[0], 200)
         self.assertEqual(self.sql("SELECT status FROM public.game_submissions WHERE id=%s", (requested,))[0][0], "submitted")
         for decision in ("approve", "reject"):
             item = self.create_submission(player, p_title=f"{decision.title()} Game")
             self.assertEqual(self.rpc(super_admin, "decide_submission", {"p_submission_id": item, "p_decision": decision, "p_feedback": "Done"})[0], 204)
             expected_event = "approved" if decision == "approve" else "rejected"
             self.assertIn(expected_event, [event[0] for event in self.events(item)])
-            self.assertGreaterEqual(self.rpc(player, "edit_submission", body | {"p_submission_id": item})[0], 400)
+            result = self.rpc(player, "resubmit_game", body | {"p_submission_id": item})[0]
+            if decision == "approve":
+                self.assertGreaterEqual(result, 400)
+            else:
+                self.assertEqual(result, 200)
+                self.assertEqual(self.sql("SELECT status FROM public.game_submissions WHERE id=%s", (item,))[0][0], "submitted")
+                self.assertIn("rejected", [event[0] for event in self.events(item)])
+                self.assertIn("resubmitted", [event[0] for event in self.events(item)])
 
     def test_role_checks_recommendations_required_feedback_and_closed_review(self):
         player, admin, super_admin = self.account(), self.account("admin"), self.account("super_admin")
@@ -379,7 +443,7 @@ class SupabaseDatabaseTests(unittest.TestCase):
         self.assertTrue(any(row["id"] for row in history))
         for name, body in (
             ("change_username", {"new_username": "Anonymous"}),
-            ("edit_submission", {"p_submission_id": own_id, "p_title": "Title", "p_description": "Description", "p_controls": "Keys", "p_source_code": "pass"}),
+            ("resubmit_game", {"p_submission_id": own_id, "p_title": "Title", "p_description": "Description", "p_controls": "Keys", "p_source_code": "pass"}),
             ("decide_submission", {"p_submission_id": own_id, "p_decision": "approve", "p_feedback": "anon"}),
             ("get_submission_feedback", {"p_submission_id": own_id}),
         ):
@@ -392,7 +456,7 @@ class SupabaseDatabaseTests(unittest.TestCase):
         self.assertEqual(self.rpc(admin, "review_submission", {"p_submission_id": item, "p_recommendation": "approve", "p_feedback": "Looks good"})[0], 204)
         recommendation = next(row for row in self.events(item) if row[0] == "approval_recommended")
         body = {"p_submission_id": item, "p_title": VALID["p_title"], "p_description": VALID["p_description"], "p_controls": VALID["p_controls"], "p_source_code": "print('new source')"}
-        self.assertEqual(self.rpc(player, "edit_submission", body)[0], 204)
+        self.assertEqual(self.rpc(player, "resubmit_game", body)[0], 200)
         current = self.sql("SELECT updated_at FROM public.game_submissions WHERE id=%s", (item,))[0][0]
         reviewed_at = datetime.fromisoformat(recommendation[1]["reviewed_submission_updated_at"].replace("Z", "+00:00"))
         self.assertLess(reviewed_at, current)
@@ -409,7 +473,7 @@ class SupabaseDatabaseTests(unittest.TestCase):
             statuses = list(pool.map(request, range(6)))
         self.assertEqual(statuses.count(200), 1)
         self.assertEqual(sum(status >= 400 for status in statuses), 5)
-        count = self.sql("SELECT count(*) FROM public.game_submissions WHERE user_id=%s AND status IN ('submitted','under_review','changes_requested')", (player["id"],))[0][0]
+        count = self.sql("SELECT count(*) FROM public.game_submissions WHERE user_id=%s AND status IN ('submitted','changes_requested')", (player["id"],))[0][0]
         self.assertEqual(count, 3)
 
     def test_concurrent_decisions_are_serialized(self):

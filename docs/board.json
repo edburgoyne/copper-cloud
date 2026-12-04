@@ -3,7 +3,7 @@
     {
       "id": "SUB-001",
       "title": "Restore production submission schema and user submission workflows",
-      "status": "ready",
+      "status": "in_progress",
       "priority": "critical",
       "depends_on": [],
       "spec": "docs/stories/SUB-001.md"

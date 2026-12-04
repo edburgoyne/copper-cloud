@@ -8,6 +8,7 @@ const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "../site-assets/site.js"), "utf8");
 const studioPage = fs.readFileSync(path.join(__dirname, "../game-studio.html"), "utf8");
+const studioProjects = fs.readFileSync(path.join(__dirname, "../site-assets/studio-projects.js"), "utf8");
 const studioHost = fs.readFileSync(path.join(__dirname, "../experiments/browser-pygame-studio/studio.js"), "utf8");
 const studioSandbox = fs.readFileSync(path.join(__dirname, "../experiments/browser-pygame-studio/sandbox.html"), "utf8");
 const authUi = fs.readFileSync(path.join(__dirname, "../site-assets/auth-ui.js"), "utf8");
@@ -15,6 +16,7 @@ const authApi = fs.readFileSync(path.join(__dirname, "../site-assets/auth.js"), 
 const submissionPage = fs.readFileSync(path.join(__dirname, "../my-games.html"), "utf8");
 const submissionUi = fs.readFileSync(path.join(__dirname, "../site-assets/submission-ui.js"), "utf8");
 const submissionApi = fs.readFileSync(path.join(__dirname, "../site-assets/submissions.js"), "utf8");
+const submissionMigration = fs.readFileSync(path.join(__dirname, "../supabase/migrations/20261126000000_submission_source_images.sql"), "utf8");
 const reviewerUi = fs.readFileSync(path.join(__dirname, "../site-assets/review-submissions.js"), "utf8");
 const projectStore = fs.readFileSync(path.join(__dirname, "../site-assets/project-store.js"), "utf8");
 const games = [
@@ -208,6 +210,8 @@ test("editable projects run only through the opaque-origin sandbox protocol", ()
   assert.match(studioSandbox, /event\.source !== parent/);
   assert.match(studioSandbox, /message\.type === "start" && !PUBLIC_DEMO_BUNDLE/);
   assert.match(studioPage, /site-assets\/studio-projects\.js/);
+  assert.match(studioProjects, /Unsaved changes · save game to keep them/);
+  assert.doesNotMatch(studioProjects, /projects\.updateProject\(activeProject\.id, source/);
   assert.match(studioHost, /runtimePromise/);
 });
 
@@ -215,15 +219,17 @@ test("submission frontend uses the existing authenticated RPCs and preserves the
   for (const marker of ['id="submission-project"', 'id="submission-title"', 'id="submission-description"', 'id="submission-controls"', 'id="submissions-grid"']) {
     assert.ok(submissionPage.includes(marker), `submission page includes ${marker}`);
   }
-  assert.match(submissionApi, /client\.rpc\("submit_game",\s*\{[\s\S]*p_title:[\s\S]*p_description:[\s\S]*p_controls:[\s\S]*p_source_code:[\s\S]*p_cover_image_path:/);
+  assert.match(submissionApi, /client\.rpc\(existing \? "resubmit_game" : "submit_game"/);
+  assert.match(submissionApi, /p_project_id: projectId/);
+  assert.match(submissionApi, /p_submission_id: existing\.id/);
   assert.match(submissionApi, /\.eq\("user_id", userId\)/);
   assert.match(submissionApi, /client\.rpc\("get_submission_feedback"/);
   assert.match(submissionUi, /writeSubmissionDraft\(DRAFT_ID/);
   assert.match(submissionUi, /auth\.safeReturnUrl|auth\.getSession\(\)/);
   assert.match(submissionUi, /changes_requested:[\s\S]*approved:[\s\S]*rejected:/);
   assert.match(submissionPage, /id="submission-cover"/);
-  assert.match(submissionUi, /Edit Submission/);
-  assert.match(submissionApi, /client\.rpc\("edit_submission"/);
+  assert.doesNotMatch(submissionUi, /Edit Submission|editSubmission=/);
+  assert.doesNotMatch(submissionApi, /client\.rpc\("edit_submission"/);
   assert.match(projectStore, /MAX_SOURCE_BYTES = 5 \* 1024 \* 1024/);
   assert.match(projectStore, /createObjectStore\(DRAFTS_STORE/);
   assert.match(reviewerUi, /p_decision: decision/);
@@ -234,5 +240,15 @@ test("submission frontend uses the existing authenticated RPCs and preserves the
   assert.match(submissionApi, /MAX_SOURCE_BYTES = 5 \* 1024 \* 1024/);
   assert.match(submissionApi, /MAX_COVER_BYTES = 3 \* 1024 \* 1024/);
   assert.match(submissionPage, /accept="image\/png,image\/jpeg,image\/webp"/);
-  assert.match(submissionUi, /editSubmission=/);
+  assert.match(submissionUi, /legacy submission with no linked saved project/i);
+  assert.match(submissionMigration, /ADD COLUMN source_project_id uuid/);
+  assert.match(submissionMigration, /CREATE OR REPLACE FUNCTION public\.resubmit_game/);
+  assert.match(submissionMigration, /FOR UPDATE/);
+  assert.match(submissionMigration, /p_expected_updated_at/);
+  assert.match(submissionMigration, /'resubmitted'::text/);
+  assert.match(submissionMigration, /event_type\s*,\s*details/);
+  assert.match(submissionMigration, /GREATEST\(clock_timestamp\(\), OLD\.updated_at \+ interval '1 microsecond'\)/);
+  assert.match(submissionMigration, /INSERT INTO public\.submission_events\(submission_id,actor_id,event_type,details\)\s*VALUES \(p_submission_id,v_user_id,'resubmitted'/);
+  assert.doesNotMatch(submissionMigration, /SET status = 'under_review'/);
+  assert.match(submissionMigration, /status = ANY \(ARRAY\['submitted'::text, 'changes_requested'::text, 'approved'::text, 'rejected'::text\]\)/);
 });

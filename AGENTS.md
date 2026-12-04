@@ -8,6 +8,9 @@ Read `docs/VISION.md` for product direction. For a story ID, locate the entry in
 The two JSON files are authoritative for story ID, title, status, and specification path. Each ID must occur in exactly one file. Markdown specifications are authoritative for expected behavior and acceptance criteria. If metadata disagrees, preserve the JSON value; do not overwrite user edits from Markdown.
 
 ## Default implementation workflow
+
+Before implementing a story, check its depends_on entries in the JSON board. If any prerequisite is not Complete, inform me and ask whether to proceed. Do not automatically block work if I explicitly authorize it.
+
 1. Implement only a story that exists in `docs/board.json` and has status `ready`, `in_progress`, or `testing` (the last for requested fixes). If it is only in backlog, ask the user to move it to the board first.
 2. Read its specification and inspect relevant code. The specification is the plan; do not require separate plan approval for routine changes.
 3. For a `ready` story, set status to `in_progress` while working. Make the smallest complete change that satisfies acceptance criteria.
