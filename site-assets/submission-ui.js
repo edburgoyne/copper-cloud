@@ -1,6 +1,6 @@
 import * as auth from "./auth.js";
 import { supabase } from "./supabase-client.js";
-import { createSubmission, friendlyLookupError, friendlySubmissionError, getSubmissionFeedback, listUserSubmissions, signedCoverUrl, validateSubmission, MAX_COVER_BYTES, MAX_SOURCE_BYTES } from "./submissions.js";
+import { createSubmission, friendlyLookupError, friendlySubmissionError, getSubmissionAction, getSubmissionFeedback, listUserSubmissions, signedCoverUrl, uniqueSubmissionsById, validateSubmission, MAX_COVER_BYTES, MAX_SOURCE_BYTES } from "./submissions.js";
 
 const DRAFT_ID = "form";
 const formSection = document.querySelector("#submission-form-section");
@@ -42,6 +42,8 @@ let selectedSource = "";
 let selectedProjectId = "";
 let restoredDraft = null;
 let pending = false;
+let submissionRefreshGeneration = 0;
+let formSubmissionLookupGeneration = 0;
 let selectedCover = null;
 let existingCoverPath = null;
 let removeExistingCover = false;
@@ -49,7 +51,6 @@ let coverPreviewUrl = null;
 let coverPreviewVersion = 0;
 let draftTimer = null;
 let draftWrite = Promise.resolve(true);
-const loadedFeedback = new Set();
 
 function setMessage(text, error = false) {
   message.textContent = text;
@@ -185,28 +186,9 @@ async function openForm(projectId = "") {
       selectedProjectId = project.id;
       selectedSource = project.source;
       titleInput.value = project.title;
-      existingCoverPath = null;
       removeExistingCover = false;
-      if (session?.user?.id) {
-        const { data: linked, error } = await supabase.from("game_submissions")
-          .select("id,status,cover_image_path").eq("user_id", session.user.id).eq("source_project_id", project.id).maybeSingle();
-        if (error) {
-          sendButton.textContent = "Submit for review";
-          sendButton.disabled = false;
-          setMessage(friendlyLookupError(error), true);
-        } else if (linked) {
-          existingCoverPath = linked.cover_image_path || null;
-          sendButton.textContent = linked.status === "approved" ? "Submission approved" : "Resubmit saved version";
-          sendButton.disabled = linked.status === "approved";
-          setMessage(linked.status === "approved"
-            ? "This project’s submission is approved and finalized."
-            : "Resubmitting replaces the current snapshot while preserving its submission ID and review history.");
-        } else {
-          sendButton.textContent = "Submit for review";
-          sendButton.disabled = false;
-        }
-      }
-      if (!selectedCover) showExistingCover(existingCoverPath);
+      await refreshFormSubmissionAction(project.id);
+      if (selectedProjectId !== project.id) return;
       saveDraft();
       updateSourceNote();
     } else {
@@ -223,6 +205,57 @@ function statusLabel(status) {
   return statusLabels[status] || "Status update pending";
 }
 
+function applyFormSubmissionAction(status, options = {}) {
+  const action = getSubmissionAction(status, options);
+  sendButton.disabled = pending || action.disabled;
+  sendButton.textContent = action.formLabel;
+  return action;
+}
+
+async function refreshFormSubmissionAction(projectId = selectedProjectId, { showStatusMessage = true, showLookupError = true } = {}) {
+  const generation = ++formSubmissionLookupGeneration;
+  existingCoverPath = null;
+  if (!projectId) {
+    applyFormSubmissionAction(null);
+    if (!selectedCover) showExistingCover(null);
+    return null;
+  }
+
+  const userId = session?.user?.id;
+  if (!userId) {
+    applyFormSubmissionAction(null);
+    if (!selectedCover) showExistingCover(null);
+    return null;
+  }
+
+  applyFormSubmissionAction(null, { checking: true });
+  try {
+    if (!supabase) throw new Error("Submission status lookup is unavailable.");
+    const { data: linked, error } = await supabase.from("game_submissions")
+      .select("id,status,cover_image_path,updated_at")
+      .eq("user_id", userId).eq("source_project_id", projectId).maybeSingle();
+    if (error) throw error;
+    if (generation !== formSubmissionLookupGeneration || selectedProjectId !== projectId || session?.user?.id !== userId) return null;
+    existingCoverPath = linked?.cover_image_path || null;
+    const action = applyFormSubmissionAction(linked?.status ?? null);
+    if (showStatusMessage) {
+      if (linked?.status === "approved") setMessage("This project’s submission is approved and finalized.");
+      else if (linked && action.disabled) setMessage("This game’s submission status is unfamiliar. Reload the page before submitting.", true);
+      else if (linked) setMessage("Resubmitting replaces the snapshot and preserves its review history.");
+      else setMessage("");
+    }
+    if (!selectedCover) showExistingCover(existingCoverPath);
+    return { ...linked, action };
+  } catch (error) {
+    if (generation !== formSubmissionLookupGeneration || selectedProjectId !== projectId || session?.user?.id !== userId) return null;
+    existingCoverPath = null;
+    applyFormSubmissionAction(null, { lookupFailed: true });
+    if (showLookupError) setMessage(friendlyLookupError(error), true);
+    if (!selectedCover) showExistingCover(null);
+    return null;
+  }
+}
+
 function readableDate(value) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "Date unavailable" : date.toLocaleString();
@@ -236,13 +269,19 @@ function detailLine(label, value) {
   return row;
 }
 
-async function loadFeedback(submission, host, button) {
-  if (loadedFeedback.has(submission.id)) return;
-  loadedFeedback.add(submission.id);
+async function loadFeedback(submission, card, host, button, generation, state) {
+  if (state.status === "loading" || state.status === "loaded") return;
+  state.status = "loading";
+  host.replaceChildren();
   button.textContent = "Loading feedback…";
   button.disabled = true;
+  const request = ++state.request;
+  const isActive = () => request === state.request
+    && generation === submissionRefreshGeneration
+    && card.isConnected;
   try {
     const feedback = await getSubmissionFeedback(supabase, submission.id);
+    if (!isActive()) return;
     const list = document.createElement("ul");
     list.className = "submission-feedback-list";
     if (!feedback.length) {
@@ -250,7 +289,8 @@ async function loadFeedback(submission, host, button) {
       empty.textContent = "No reviewer feedback yet.";
       host.append(empty);
     } else {
-      for (const item of feedback) {
+      // The existing RPC returns newest first. Reverse its result to show the available history chronologically.
+      for (const item of [...feedback].reverse()) {
         const entry = document.createElement("li");
         const heading = document.createElement("strong");
         heading.textContent = eventLabels[item.event_type] || "Review update";
@@ -264,24 +304,32 @@ async function loadFeedback(submission, host, button) {
       }
       host.append(list);
     }
+    state.status = "loaded";
   } catch (error) {
-    loadedFeedback.delete(submission.id);
+    if (!isActive()) return;
+    state.status = "idle";
     button.textContent = "Retry feedback";
     const problem = document.createElement("p");
     problem.className = "is-error";
     problem.textContent = friendlySubmissionError(error);
     host.append(problem);
   } finally {
-    if (loadedFeedback.has(submission.id)) {
+    if (!isActive()) return;
+    if (state.status === "loaded") {
       button.textContent = "Feedback loaded";
       button.disabled = true;
-    } else button.disabled = false;
+    } else {
+      button.textContent = "Retry feedback";
+      button.disabled = false;
+    }
   }
 }
 
-function renderSubmission(submission) {
+function renderSubmission(submission, generation) {
   const card = document.createElement("article");
+  let feedbackState = { status: "idle", request: 0 };
   card.className = "submission-card";
+  card.dataset.submissionId = submission.id;
   const heading = document.createElement("div");
   heading.className = "submission-card-heading";
   const title = document.createElement("h3");
@@ -326,7 +374,7 @@ function renderSubmission(submission) {
   feedbackButton.type = "button";
   feedbackButton.className = "button button-secondary button-small";
   feedbackButton.textContent = "Load feedback";
-  feedbackButton.addEventListener("click", () => void loadFeedback(submission, feedbackHost, feedbackButton));
+  feedbackButton.addEventListener("click", () => void loadFeedback(submission, card, feedbackHost, feedbackButton, generation, feedbackState));
   content.append(feedbackHeading, feedbackButton, feedbackHost);
   details.append(summary, content);
   card.append(heading, date, details);
@@ -334,42 +382,65 @@ function renderSubmission(submission) {
 }
 
 async function refreshSubmissions() {
+  const generation = ++submissionRefreshGeneration;
+  const userId = session?.user?.id || null;
   submissionsGrid.replaceChildren();
   submissionsMessage.classList.remove("is-error");
-  if (!session?.user?.id) {
+  if (!userId) {
     submissionsMessage.hidden = false;
     submissionsMessage.textContent = "Log in to see your submissions.";
-    return;
+    return true;
   }
   submissionsMessage.hidden = false;
   submissionsMessage.textContent = "Loading your submissions…";
   try {
-    const submissions = await listUserSubmissions(supabase, session.user.id);
+    if (!supabase) throw new Error("Submission service is unavailable.");
+    const submissions = uniqueSubmissionsById(await listUserSubmissions(supabase, userId));
+    if (generation !== submissionRefreshGeneration || session?.user?.id !== userId) return false;
     if (!submissions.length) {
       submissionsMessage.textContent = "You haven’t submitted a game yet. Choose Submit Game on one of your saved projects when you’re ready.";
-      return;
+      return true;
     }
     submissionsMessage.hidden = true;
-    for (const submission of submissions) submissionsGrid.append(renderSubmission(submission));
+    submissionsGrid.replaceChildren(...submissions.map((submission) => renderSubmission(submission, generation)));
+    return true;
   } catch (error) {
+    if (generation !== submissionRefreshGeneration || session?.user?.id !== userId) return false;
     submissionsMessage.textContent = friendlySubmissionError(error);
     submissionsMessage.classList.add("is-error");
+    return false;
   }
 }
 
 async function handleSubmit(event) {
   event.preventDefault();
-  if (pending) return;
+  if (pending || sendButton.disabled) return;
+  let resubmission = false;
   try {
     if (!selectedSource) throw new Error("Choose a saved game first.");
     const savedProject = await projectStore.getProject(selectedProjectId, ownerId);
     if (!savedProject) throw new Error("That saved project is no longer available. Choose it again from My Games.");
     selectedSource = savedProject.source;
     if (session?.user?.id) {
+      if (!supabase) {
+        applyFormSubmissionAction(null, { lookupFailed: true });
+        setMessage(friendlyLookupError(new Error("Submission status lookup is unavailable.")), true);
+        return;
+      }
       const { data: linked, error } = await supabase.from("game_submissions")
         .select("id,status").eq("user_id", session.user.id).eq("source_project_id", savedProject.id).maybeSingle();
-      if (error) throw error;
+      if (error) {
+        applyFormSubmissionAction(null, { lookupFailed: true });
+        setMessage(friendlyLookupError(error), true);
+        return;
+      }
       if (linked?.status === "approved") throw new Error("This project’s submission is approved and finalized.");
+      if (linked && getSubmissionAction(linked.status).disabled) {
+        applyFormSubmissionAction(null, { lookupFailed: true });
+        setMessage("This game’s submission status is unfamiliar. Reload the page before submitting.", true);
+        return;
+      }
+      resubmission = Boolean(linked);
       if (linked && !window.confirm("Resubmit the last saved version? This replaces the current submission snapshot and keeps its review history.")) return;
     }
     const fields = { title: titleInput.value, description: descriptionInput.value, controls: controlsInput.value };
@@ -414,16 +485,20 @@ async function handleSubmit(event) {
     existingCoverPath = null;
     removeExistingCover = false;
     showCoverPreview(null);
-    setMessage("Your game was submitted! You can follow its status below.");
+    setMessage(resubmission
+      ? "Your updated game was resubmitted. Its existing review history is preserved."
+      : "Your game was submitted! You can follow its status below.");
     authNotice.hidden = true;
     await refreshSubmissions();
+    window.dispatchEvent(new CustomEvent("copper-submission-changed", {
+      detail: { projectId: selectedProjectId, submissionId: id, status: "submitted" },
+    }));
     submissionsGrid.scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (error) {
     setMessage(friendlySubmissionError(error), true);
   } finally {
     pending = false;
-    sendButton.disabled = false;
-    sendButton.textContent = "Submit for review";
+    await refreshFormSubmissionAction(selectedProjectId, { showStatusMessage: false, showLookupError: !resubmission });
   }
 }
 
@@ -448,31 +523,16 @@ async function initialize() {
   if (!session) setGuestPrompt();
   document.querySelector("#open-submit-form").addEventListener("click", () => void openForm());
   window.addEventListener("copper-submit-saved-game", (event) => void openForm(event.detail?.projectId || ""));
+  window.addEventListener("copper-submission-changed", () => void refreshSubmissions());
   projectSelect.addEventListener("change", async () => {
     const project = localProjects.find((item) => item.id === projectSelect.value);
     selectedProjectId = project?.id || "";
     selectedSource = project?.source || "";
     if (project) titleInput.value = project.title;
-    sendButton.disabled = false;
-    sendButton.textContent = "Submit for review";
-    existingCoverPath = null;
     removeExistingCover = false;
-    if (project && session?.user?.id) {
-      const { data: linked, error } = await supabase.from("game_submissions")
-        .select("status,cover_image_path").eq("user_id", session.user.id).eq("source_project_id", project.id).maybeSingle();
-      if (error) setMessage(friendlyLookupError(error), true);
-      else if (linked?.status === "approved") {
-        existingCoverPath = linked.cover_image_path || null;
-        sendButton.disabled = true;
-        sendButton.textContent = "Submission approved";
-        setMessage("This project’s submission is approved and finalized.");
-      } else if (linked) {
-        existingCoverPath = linked.cover_image_path || null;
-        sendButton.textContent = "Resubmit saved version";
-        setMessage("Resubmitting replaces the snapshot and preserves its review history.");
-      }
-    }
-    if (!selectedCover) showExistingCover(existingCoverPath);
+    setMessage("");
+    await refreshFormSubmissionAction(selectedProjectId);
+    if (selectedProjectId !== (project?.id || "")) return;
     updateSourceNote();
     saveDraft();
   });
@@ -505,6 +565,7 @@ async function initialize() {
       const previousOwner = ownerId;
       session = nextSession;
       ownerId = session?.user?.id || "guest";
+      const submissionsRefresh = refreshSubmissions();
       if (previousOwner !== ownerId) {
         restoredDraft = await readDraft();
         await loadProjects(restoredDraft);
@@ -512,7 +573,8 @@ async function initialize() {
       }
       if (!session) setGuestPrompt();
       else authNotice.hidden = true;
-      await refreshSubmissions();
+      await refreshFormSubmissionAction(selectedProjectId);
+      await submissionsRefresh;
     });
   } catch { /* Local project selection and draft recovery still work without auth setup. */ }
   await refreshSubmissions();

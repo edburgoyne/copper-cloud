@@ -2,6 +2,33 @@ export const MAX_SOURCE_BYTES = 5 * 1024 * 1024;
 export const MAX_COVER_BYTES = 3 * 1024 * 1024;
 const COVER_BUCKET = "submission-covers";
 
+const SUBMISSION_ACTIONS = {
+  submitted: { projectLabel: "Update / Resubmit", formLabel: "Update / Resubmit", disabled: false },
+  changes_requested: { projectLabel: "Revise and Resubmit", formLabel: "Revise and Resubmit", disabled: false },
+  rejected: { projectLabel: "Revise and Resubmit", formLabel: "Revise and Resubmit", disabled: false },
+  approved: { projectLabel: "Approved", formLabel: "Approved — resubmission unavailable", disabled: true },
+};
+const NO_SUBMISSION_ACTION = { projectLabel: "Submit Game", formLabel: "Submit for review", disabled: false };
+const UNAVAILABLE_SUBMISSION_ACTION = { projectLabel: "Submission status unavailable", formLabel: "Submission status unavailable", disabled: true };
+const CHECKING_SUBMISSION_ACTION = { projectLabel: "Checking submission status…", formLabel: "Checking submission status…", disabled: true };
+
+export function getSubmissionAction(status, { checking = false, lookupFailed = false } = {}) {
+  if (checking) return CHECKING_SUBMISSION_ACTION;
+  if (lookupFailed) return UNAVAILABLE_SUBMISSION_ACTION;
+  if (status == null) return NO_SUBMISSION_ACTION;
+  return Object.prototype.hasOwnProperty.call(SUBMISSION_ACTIONS, status)
+    ? SUBMISSION_ACTIONS[status]
+    : UNAVAILABLE_SUBMISSION_ACTION;
+}
+
+export function uniqueSubmissionsById(submissions) {
+  const unique = new Map();
+  for (const submission of submissions || []) {
+    if (submission?.id && !unique.has(submission.id)) unique.set(submission.id, submission);
+  }
+  return [...unique.values()];
+}
+
 function inputError(message) {
   const error = new Error(message);
   error.name = "SubmissionValidationError";
