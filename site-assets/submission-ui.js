@@ -1,6 +1,6 @@
 import * as auth from "./auth.js";
 import { supabase } from "./supabase-client.js";
-import { createSubmission, friendlySubmissionError, getSubmissionFeedback, listUserSubmissions, signedCoverUrl, validateSubmission, MAX_COVER_BYTES, MAX_SOURCE_BYTES } from "./submissions.js";
+import { createSubmission, friendlyLookupError, friendlySubmissionError, getSubmissionFeedback, listUserSubmissions, signedCoverUrl, validateSubmission, MAX_COVER_BYTES, MAX_SOURCE_BYTES } from "./submissions.js";
 
 const DRAFT_ID = "form";
 const formSection = document.querySelector("#submission-form-section");
@@ -22,7 +22,6 @@ const submissionsMessage = document.querySelector("#submissions-message");
 const submissionsGrid = document.querySelector("#submissions-grid");
 const statusLabels = {
   submitted: "Waiting for review",
-  under_review: "Under review",
   changes_requested: "Changes requested",
   approved: "Approved",
   rejected: "Not approved",
@@ -44,7 +43,10 @@ let selectedProjectId = "";
 let restoredDraft = null;
 let pending = false;
 let selectedCover = null;
+let existingCoverPath = null;
+let removeExistingCover = false;
 let coverPreviewUrl = null;
+let coverPreviewVersion = 0;
 let draftTimer = null;
 let draftWrite = Promise.resolve(true);
 const loadedFeedback = new Set();
@@ -81,12 +83,14 @@ async function flushDraft() {
     controls: controlsInput.value,
     cover: selectedCover,
     coverName: selectedCover?.name || "",
+    removeCover: removeExistingCover,
   };
   draftWrite = draftWrite.then(() => projectStore.writeSubmissionDraft(DRAFT_ID, draft));
   if (!await draftWrite) sourceNote.textContent = "This browser could not save your form draft. Keep this page open until you submit.";
 }
 
 function showCoverPreview(file, name = file?.name || "Selected cover image") {
+  coverPreviewVersion += 1;
   if (coverPreviewUrl) URL.revokeObjectURL(coverPreviewUrl);
   if (!file) {
     coverPreviewUrl = null;
@@ -102,6 +106,19 @@ function showCoverPreview(file, name = file?.name || "Selected cover image") {
   coverRemoveButton.hidden = false;
 }
 
+function showExistingCover(path) {
+  showCoverPreview(null);
+  if (!path) return;
+  const version = coverPreviewVersion;
+  coverRemoveButton.hidden = false;
+  void signedCoverUrl(supabase, path).then((url) => {
+    if (version !== coverPreviewVersion || !url) return;
+    coverPreview.src = url;
+    coverPreview.alt = "Preview of current cover image";
+    coverPreview.hidden = false;
+  }).catch(() => {});
+}
+
 function loginUrl() {
   const returnTo = new URL("./my-games.html?submission=1", location.href).href;
   return `./auth.html?returnTo=${encodeURIComponent(returnTo)}`;
@@ -113,13 +130,15 @@ function setGuestPrompt() {
   authNotice.hidden = false;
 }
 
+const SAVED_VERSION_NOTE = "Submissions use the last saved version of the game; unsaved editor changes are not included.";
+
 function updateSourceNote() {
   if (!selectedSource) {
-    sourceNote.textContent = "Python source is included automatically from the selected game.";
+    sourceNote.textContent = `Python source is included automatically from the selected game. ${SAVED_VERSION_NOTE}`;
     return;
   }
   const size = new TextEncoder().encode(selectedSource).byteLength;
-  sourceNote.textContent = `Python source is ready to include (${Math.ceil(size / 1024)} KiB). It will not run when you submit.`;
+  sourceNote.textContent = `Python source is ready to include (${Math.ceil(size / 1024)} KiB). It will not run when you submit. ${SAVED_VERSION_NOTE}`;
 }
 
 async function loadProjects(draft = restoredDraft) {
@@ -136,21 +155,20 @@ async function loadProjects(draft = restoredDraft) {
     if (localMatch) {
       projectSelect.value = localMatch.id;
       selectedProjectId = localMatch.id;
-      selectedSource = draft.source;
+      selectedSource = localMatch.source;
       if (draft.projectTitle && !titleInput.value) titleInput.value = draft.projectTitle;
     } else {
-      const label = `${draft.projectTitle || draft.title || "Previously selected game"} (saved form draft)`;
-      projectSelect.add(new Option(label, "__saved_draft__"));
-      projectSelect.value = "__saved_draft__";
-      selectedProjectId = draft.projectId || "__saved_draft__";
-      selectedSource = draft.source;
-      missingProjectNotice = "This game is not in this account’s local library. Its saved code is preserved here and will still be submitted.";
+      missingProjectNotice = "The saved project for this form draft is unavailable. Select a project from My Games before submitting.";
     }
     titleInput.value = draft.title || draft.projectTitle || titleInput.value;
     descriptionInput.value = draft.description || "";
     controlsInput.value = draft.controls || "";
     selectedCover = draft.cover instanceof Blob ? draft.cover : null;
+    removeExistingCover = !selectedCover && Boolean(draft.removeCover);
     if (selectedCover) showCoverPreview(selectedCover, draft.coverName);
+  } else {
+    existingCoverPath = null;
+    removeExistingCover = false;
   }
   updateSourceNote();
   if (missingProjectNotice) sourceNote.textContent = missingProjectNotice;
@@ -167,6 +185,28 @@ async function openForm(projectId = "") {
       selectedProjectId = project.id;
       selectedSource = project.source;
       titleInput.value = project.title;
+      existingCoverPath = null;
+      removeExistingCover = false;
+      if (session?.user?.id) {
+        const { data: linked, error } = await supabase.from("game_submissions")
+          .select("id,status,cover_image_path").eq("user_id", session.user.id).eq("source_project_id", project.id).maybeSingle();
+        if (error) {
+          sendButton.textContent = "Submit for review";
+          sendButton.disabled = false;
+          setMessage(friendlyLookupError(error), true);
+        } else if (linked) {
+          existingCoverPath = linked.cover_image_path || null;
+          sendButton.textContent = linked.status === "approved" ? "Submission approved" : "Resubmit saved version";
+          sendButton.disabled = linked.status === "approved";
+          setMessage(linked.status === "approved"
+            ? "This project’s submission is approved and finalized."
+            : "Resubmitting replaces the current snapshot while preserving its submission ID and review history.");
+        } else {
+          sendButton.textContent = "Submit for review";
+          sendButton.disabled = false;
+        }
+      }
+      if (!selectedCover) showExistingCover(existingCoverPath);
       saveDraft();
       updateSourceNote();
     } else {
@@ -272,12 +312,12 @@ function renderSubmission(submission) {
     content.prepend(cover);
     void signedCoverUrl(supabase, submission.cover_image_path).then((url) => { if (url) cover.src = url; else cover.remove(); }).catch(() => cover.remove());
   }
-  if (["submitted", "under_review", "changes_requested"].includes(submission.status)) {
-    const edit = document.createElement("a");
-    edit.className = "button button-secondary button-small submission-edit-link";
-    edit.href = `./game-studio.html?editSubmission=${encodeURIComponent(submission.id)}`;
-    edit.textContent = "Edit Submission";
-    content.append(edit);
+  if (["submitted", "changes_requested", "rejected"].includes(submission.status)) {
+    const note = document.createElement("p");
+    note.textContent = submission.source_project_id
+      ? "To resubmit, select the linked saved game from My Games. The latest saved version will replace this submission."
+      : "This is a legacy submission with no linked saved project, so resubmission is unavailable.";
+    content.append(note);
   }
   const feedbackHeading = document.createElement("h4");
   feedbackHeading.textContent = "Reviewer feedback";
@@ -322,6 +362,16 @@ async function handleSubmit(event) {
   if (pending) return;
   try {
     if (!selectedSource) throw new Error("Choose a saved game first.");
+    const savedProject = await projectStore.getProject(selectedProjectId, ownerId);
+    if (!savedProject) throw new Error("That saved project is no longer available. Choose it again from My Games.");
+    selectedSource = savedProject.source;
+    if (session?.user?.id) {
+      const { data: linked, error } = await supabase.from("game_submissions")
+        .select("id,status").eq("user_id", session.user.id).eq("source_project_id", savedProject.id).maybeSingle();
+      if (error) throw error;
+      if (linked?.status === "approved") throw new Error("This project’s submission is approved and finalized.");
+      if (linked && !window.confirm("Resubmit the last saved version? This replaces the current submission snapshot and keeps its review history.")) return;
+    }
     const fields = { title: titleInput.value, description: descriptionInput.value, controls: controlsInput.value };
     validateSubmission(fields, selectedSource);
     await flushDraft();
@@ -352,15 +402,17 @@ async function handleSubmit(event) {
   sendButton.textContent = "Sending…";
   setMessage("Sending your game for review…");
   try {
-    const id = await createSubmission(supabase, {
+    const id = await createSubmission(supabase, selectedProjectId, {
       title: titleInput.value,
       description: descriptionInput.value,
       controls: controlsInput.value,
-    }, selectedSource, selectedCover);
+    }, selectedSource, selectedCover, { removeCover: removeExistingCover });
     if (!id) throw new Error("Submission was not confirmed by the server.");
     await projectStore.clearSubmissionDraft(DRAFT_ID);
     restoredDraft = null;
     selectedCover = null;
+    existingCoverPath = null;
+    removeExistingCover = false;
     showCoverPreview(null);
     setMessage("Your game was submitted! You can follow its status below.");
     authNotice.hidden = true;
@@ -389,7 +441,7 @@ async function initialize() {
     formSection.hidden = false;
     setMessage("Your saved submission form is ready to continue.");
     if (restoredDraft.projectId && !localProjects.some((project) => project.id === restoredDraft.projectId)) {
-      sourceNote.textContent = "This game is not in this account’s local library. Its saved code is preserved here and will still be submitted.";
+      sourceNote.textContent = "This game isn’t in this account’s local library yet, so it can’t be submitted from here. Select a game saved under this account. (Moving guest games into an account is planned for a later update.)";
     }
   }
   if (new URLSearchParams(location.search).get("submission") === "1") formSection.hidden = false;
@@ -398,9 +450,29 @@ async function initialize() {
   window.addEventListener("copper-submit-saved-game", (event) => void openForm(event.detail?.projectId || ""));
   projectSelect.addEventListener("change", async () => {
     const project = localProjects.find((item) => item.id === projectSelect.value);
-    selectedProjectId = project?.id || (projectSelect.value === "__saved_draft__" ? selectedProjectId : "");
-    selectedSource = project?.source || (projectSelect.value === "__saved_draft__" ? selectedSource : "");
+    selectedProjectId = project?.id || "";
+    selectedSource = project?.source || "";
     if (project) titleInput.value = project.title;
+    sendButton.disabled = false;
+    sendButton.textContent = "Submit for review";
+    existingCoverPath = null;
+    removeExistingCover = false;
+    if (project && session?.user?.id) {
+      const { data: linked, error } = await supabase.from("game_submissions")
+        .select("status,cover_image_path").eq("user_id", session.user.id).eq("source_project_id", project.id).maybeSingle();
+      if (error) setMessage(friendlyLookupError(error), true);
+      else if (linked?.status === "approved") {
+        existingCoverPath = linked.cover_image_path || null;
+        sendButton.disabled = true;
+        sendButton.textContent = "Submission approved";
+        setMessage("This project’s submission is approved and finalized.");
+      } else if (linked) {
+        existingCoverPath = linked.cover_image_path || null;
+        sendButton.textContent = "Resubmit saved version";
+        setMessage("Resubmitting replaces the snapshot and preserves its review history.");
+      }
+    }
+    if (!selectedCover) showExistingCover(existingCoverPath);
     updateSourceNote();
     saveDraft();
   });
@@ -414,11 +486,13 @@ async function initialize() {
     }
     setMessage("");
     selectedCover = file;
+    removeExistingCover = false;
     showCoverPreview(file);
     saveDraft();
   });
   coverRemoveButton.addEventListener("click", () => {
     selectedCover = null;
+    removeExistingCover = Boolean(existingCoverPath);
     coverInput.value = "";
     showCoverPreview(null);
     saveDraft();

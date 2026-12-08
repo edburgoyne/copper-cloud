@@ -7,10 +7,9 @@ const count = document.querySelector("#review-count");
 const message = document.querySelector("#review-message");
 const actionSummary = document.querySelector("#review-action-summary");
 const list = document.querySelector("#review-list");
-const OPEN_STATUSES = ["submitted", "under_review", "changes_requested"];
+const OPEN_STATUSES = ["submitted", "changes_requested"];
 const STATUS_LABELS = {
   submitted: "New submission",
-  under_review: "Under review",
   changes_requested: "Changes requested",
 };
 const RECOMMENDATIONS = {
