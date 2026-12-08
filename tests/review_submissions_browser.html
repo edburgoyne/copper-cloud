@@ -9,6 +9,7 @@
       session: { user: { id: "admin-1" } }, roleById: { "admin-1": "admin", "super-1": "super_admin", "super-2": "super_admin", "student-1": "player" },
       submissions: [{ id: "submission-1", user_id: "student-1", title: "Read-only test", description: "A small game", controls: "Arrow keys", source_code: "print('safe source')", status: "submitted", created_at: new Date().toISOString(), updated_at: new Date().toISOString() }],
       events: [{ event_type: "approval_recommended", details: { feedback: "Looks good." }, created_at: new Date().toISOString() }], calls: [], listeners: [],
+      coverColumnMissing: true, queueFailure: null, selections: [],
       auth: {
         getSession: async () => ({ data: { session: fake.session }, error: null }),
         onAuthStateChange: (callback) => { fake.listeners.push(callback); return { data: { subscription: { unsubscribe() {} } } }; },
@@ -26,10 +27,17 @@
       from(table) {
         const filters = {};
         const query = {
-          select() { return query; },
+          select(columns) { query.columns = columns; if (table === "game_submissions") fake.selections.push(columns); return query; },
           eq(key, value) { filters[key] = value; return query; },
           in(key, value) { filters[key] = value; return query; },
           order() {
+            if (table === "game_submissions" && query.columns.includes("cover_image_path") && fake.coverColumnMissing) {
+              return Promise.resolve({ data: null, error: { message: "column game_submissions.cover_image_path does not exist" } });
+            }
+            if (table === "game_submissions" && fake.queueFailure) {
+              const error = fake.queueFailure; fake.queueFailure = null;
+              return Promise.resolve({ data: null, error });
+            }
             const source = table === "profiles" ? [{ id: filters.id, role: fake.roleById[filters.id], username: "Test Reviewer" }] : table === "submission_events" ? fake.events : fake.submissions.filter((item) => filters.status.includes(item.status));
             return Promise.resolve({ data: source, error: null });
           },
@@ -50,6 +58,8 @@
     try {
       await import("../site-assets/review-submissions.js");
       await waitFor(() => document.querySelector(".review-card"), "admin review card");
+      assert(fake.selections.includes("id,user_id,title,description,controls,source_code,status,created_at,updated_at,cover_image_path") && fake.selections.includes("id,user_id,title,description,controls,source_code,status,created_at,updated_at"), "queue retries without optional cover_image_path when the deployed schema lacks it");
+      assert(document.querySelector("#review-message").textContent !== "There are no open submissions right now.", "open submissions load after optional cover column fallback");
       const card = document.querySelector(".review-card");
       assert(card.querySelector(".review-code").textContent === "print('safe source')" && !card.querySelector(".review-code").isContentEditable, "submission source is rendered read-only");
       assert(card.querySelector("button").textContent === "Recommend approval" && ![...card.querySelectorAll("button")].some((b) => b.textContent === "Approve game"), "admin can recommend but cannot make final approval");
@@ -90,10 +100,24 @@
       await waitFor(() => fake.calls.some((call) => call.name === "decide_submission" && call.args.p_decision === "reject"), "final rejection RPC");
       assert(fake.calls.some((call) => call.name === "decide_submission" && call.args.p_decision === "reject" && call.args.p_feedback === "Please revise and submit a new version."), "super-admin rejection requires and sends a final note");
 
+      const queueSelectionsBeforeStudent = fake.selections.length;
       fake.session = { user: { id: "student-1" } };
       for (const callback of fake.listeners) callback("SIGNED_IN", fake.session);
       await waitFor(() => document.querySelector("#review-access-message").textContent.includes("This page is for admins"), "non-reviewer access denied");
       assert(document.querySelector("#review-content").hidden, "non-reviewer cannot view the queue");
+      assert(fake.selections.length === queueSelectionsBeforeStudent, "non-reviewer sign-in does not issue reviewer queue queries");
+      fake.session = { user: { id: "admin-1" } };
+      fake.queueFailure = { message: "unexpected database failure" };
+      for (const callback of fake.listeners) callback("SIGNED_IN", fake.session);
+      await waitFor(() => document.querySelector("#review-message").classList.contains("is-error"), "queue loading error");
+      assert(document.querySelector("#review-message").textContent.includes("review queue couldn’t be loaded") && !document.querySelector("#review-message").textContent.includes("complete that review"), "queue errors describe loading failure");
+      fake.submissions = [];
+      fake.session = { user: { id: "super-1" } };
+      for (const callback of fake.listeners) callback("SIGNED_IN", fake.session);
+      await waitFor(() => document.querySelector("#review-content").hidden === false, "authorized reviewer reload");
+      for (const callback of fake.listeners) callback("SIGNED_IN", fake.session);
+      await waitFor(() => document.querySelector("#review-message").textContent === "There are no open submissions right now.", "empty reviewer queue");
+      assert(document.querySelector("#review-content").hidden === false, "authorized reviewer sees the empty queue state");
       output.textContent = results.join("\n"); document.title = "PASS submission review browser checks";
     } catch (error) { output.textContent = `${results.join("\n")}\nFAIL ${error.stack || error}`; document.title = "FAIL submission review browser checks"; }
   </script>

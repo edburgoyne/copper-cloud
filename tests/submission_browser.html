@@ -5,6 +5,9 @@
   <h1>Submission flow browser checks</h1>
   <pre id="results">RUNNING</pre>
   <main>
+    <section>
+      <p id="storage-scope"></p><p id="project-count"></p><p id="project-message"></p><div id="project-grid"></div>
+    </section>
     <section id="submission-form-section" hidden>
       <aside id="submission-auth-notice" hidden><a id="submission-login-link"></a><a id="submission-signup-link"></a></aside>
       <form id="submission-form">
@@ -24,9 +27,12 @@
       listeners: [],
       submissions: [],
       feedback: [{ event_type: "changes_requested", feedback: "Add a clear start button.", created_at: new Date().toISOString() }],
+      feedbackBySubmission: new Map(), failFeedbackFor: new Set(), deferFeedbackFor: new Set(), pendingFeedback: new Map(),
       nextSubmitError: null, uploadCalls: [], removedPaths: [], tick: 0,
       calls: [], unscopedLookups: [], scopedLookups: 0,
+      lastListFilter: [],
       failAfterCommit: false, breakLookupAfterRpc: false, breakNextLookup: false,
+      deferLists: false, deferredLists: [], duplicateListResults: false, failListForUserId: null,
       storage: { from(bucket) { return {
         upload: async (path, file, options) => { fake.uploadCalls.push({ bucket, path, file, options }); return { data: { path }, error: null }; },
         remove: async (paths) => { fake.removedPaths.push(...paths); return { data: paths.map((path) => ({ name: path })), error: null }; },
@@ -46,7 +52,11 @@
           fake.failAfterCommit = false;
           return { data: null, error: { message: "Failed to fetch" } };
         };
-        if (name === "get_submission_feedback") return { data: fake.feedback, error: null };
+        if (name === "get_submission_feedback") {
+          if (fake.failFeedbackFor.has(args.p_submission_id)) return { data: null, error: { message: "feedback unavailable" } };
+          if (fake.deferFeedbackFor.has(args.p_submission_id)) return new Promise((resolve) => fake.pendingFeedback.set(args.p_submission_id, resolve));
+          return { data: fake.feedbackBySubmission.get(args.p_submission_id) || fake.feedback, error: null };
+        }
         if (fake.nextSubmitError) {
           const error = fake.nextSubmitError;
           fake.nextSubmitError = null;
@@ -76,7 +86,18 @@
         const query = {
           select() { return query; },
           eq(column, value) { filters[column] = value; fake.lastFilter = [table, column, value]; return query; },
-          order() { return Promise.resolve({ data: matches(), error: null }); },
+          order() {
+            if (table === "game_submissions") fake.lastListFilter = [table, "user_id", filters.user_id];
+            const rows = matches();
+            if (table === "game_submissions") {
+              if (fake.failListForUserId && filters.user_id === fake.failListForUserId) {
+                return Promise.resolve({ data: null, error: { message: "submission lookup unavailable" } });
+              }
+              if (fake.duplicateListResults) return Promise.resolve({ data: [...rows, ...rows], error: null });
+              if (fake.deferLists) return new Promise((resolve) => fake.deferredLists.push({ rows, resolve }));
+            }
+            return Promise.resolve({ data: rows, error: null });
+          },
           maybeSingle() {
             if (filters.source_project_id !== undefined) {
               // Every linked-submission lookup must be limited to the signed-in user.
@@ -115,6 +136,9 @@
       assert(sourceLimitError.includes("5 MiB"), "submission validation rejects over-limit source without truncation");
       const guestProject = await store.createProject({ title: "Guest Game", source: "print('guest project')\n", ownerId: "guest" });
       const project = await store.createProject({ title: "Browser Submit Game", source: "print('from saved project')\n", ownerId: "account-1" });
+      const reviewProject = await store.createProject({ title: "Review State Game", source: "print('review state')\n", ownerId: "account-1" });
+      const sameTitleProject = await store.createProject({ title: "Browser Submit Game", source: "print('same title, different UUID')\n", ownerId: "account-1" });
+      await import("../site-assets/my-games.js");
       await import("../site-assets/submission-ui.js");
       await waitFor(() => document.querySelector("#submission-project").options.length > 1, "saved project choice");
       const select = document.querySelector("#submission-project");
@@ -122,10 +146,10 @@
       const sendButton = document.querySelector("#submission-send");
       const submitForm = () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
       const rpcCount = () => fake.calls.filter((call) => call.name === "submit_game" || call.name === "resubmit_game").length;
-      const submitAndWait = async (label) => {
+      const submitAndWait = async (label, expectedAction = "Update / Resubmit") => {
         const before = rpcCount();
         submitForm();
-        await waitFor(() => rpcCount() > before && !sendButton.disabled && sendButton.textContent === "Submit for review", label);
+        await waitFor(() => rpcCount() > before && !sendButton.disabled && sendButton.textContent === expectedAction, label);
       };
       const setCover = (file) => {
         const transfer = new DataTransfer(); if (file) transfer.items.add(file);
@@ -151,6 +175,8 @@
         await waitFor(() => document.querySelector("#submission-source-note").textContent.includes("Select a project"), "guest-only project is not offered under the account");
         assert(![...select.options].some((option) => option.value === guestProject.id) && [...select.options].some((option) => option.value === project.id), "account sees only its own saved projects");
         assert(document.querySelector("#submission-source-note").textContent.includes("unavailable"), "unavailable guest project is explained");
+        await waitFor(() => document.querySelector(`[data-project-id="${project.id}"] .project-card-actions button:last-child`)?.textContent === "Submit Game", "new project has submit action");
+        assert(!document.querySelector(`[data-project-id="${project.id}"] .project-card-actions button:last-child`).disabled, "an account project with no matching UUID link can be submitted");
 
         select.value = project.id;
         select.dispatchEvent(new Event("change", { bubbles: true }));
@@ -162,13 +188,36 @@
         const submitCall = fake.calls.find((call) => call.name === "submit_game");
         assert(submitCall.args.p_title === "Browser Submit Game" && submitCall.args.p_source_code === project.source && submitCall.args.p_controls === "Use arrow keys to move." && submitCall.args.p_cover_image_path === null && submitCall.args.p_project_id === project.id, "first submission calls submit_game with the saved source, project UUID, and no cover");
         assert(fake.calls.filter((call) => call.name === "resubmit_game").length === 0 && confirmMessages.length === 0, "first submission neither resubmits nor asks for confirmation");
-        assert(fake.lastFilter[0] === "game_submissions" && fake.lastFilter[1] === "user_id" && fake.lastFilter[2] === "account-1", "submission list is scoped to the signed-in user");
+        assert(fake.lastListFilter[0] === "game_submissions" && fake.lastListFilter[1] === "user_id" && fake.lastListFilter[2] === "account-1", "submission list is scoped to the signed-in user");
         const card = document.querySelector(".submission-card");
         assert(card?.textContent.includes("Waiting for review") && card.textContent.includes("Browser Submit Game"), "submission list renders title and current status");
         assert(!card.querySelector(".submission-edit-link") && card.textContent.includes("To resubmit, select the linked saved game"), "submitted snapshots are not directly editable and explain resubmission");
+        await waitFor(() => document.querySelector(`[data-project-id="${project.id}"] .project-card-actions button:last-child`)?.textContent === "Update / Resubmit", "saved-game action reflects submitted status");
+        assert(sendButton.textContent === "Update / Resubmit", "submission form keeps the selected project’s resubmission action after success");
+        fake.feedbackBySubmission.set("submission-1", [
+          { event_type: "approved", feedback: "Later review note.", created_at: "2026-01-03T00:00:00.000Z" },
+          { event_type: "changes_requested", feedback: "Earlier review note.", created_at: "2026-01-01T00:00:00.000Z" },
+        ]);
         card.querySelector("button").click();
-        await waitFor(() => card.textContent.includes("Add a clear start button."), "review feedback");
+        await waitFor(() => card.textContent.includes("Earlier review note.") && card.textContent.includes("Later review note."), "review feedback");
+        const feedbackTimes = [...card.querySelectorAll(".submission-feedback-list time")].map((time) => time.dateTime);
+        assert(feedbackTimes[0] === "2026-01-01T00:00:00.000Z" && feedbackTimes[1] === "2026-01-03T00:00:00.000Z", "feedback history is shown chronologically");
         assert(card.textContent.includes("Reviewer feedback"), "details show feedback from the feedback RPC");
+
+        const loadedCard = card;
+        for (const callback of fake.listeners) callback("TOKEN_REFRESHED", fake.session);
+        await waitFor(() => document.querySelector(".submission-card") !== loadedCard, "submission cards refresh");
+        const refreshedCard = document.querySelector(".submission-card");
+        const feedbackCallsBeforeRefreshLoad = fake.calls.filter((call) => call.name === "get_submission_feedback" && call.args.p_submission_id === "submission-1").length;
+        refreshedCard.querySelector("button").click();
+        await waitFor(() => fake.calls.filter((call) => call.name === "get_submission_feedback" && call.args.p_submission_id === "submission-1").length > feedbackCallsBeforeRefreshLoad && refreshedCard.textContent.includes("Earlier review note."), "feedback can reload after card refresh");
+        assert(refreshedCard.textContent.includes("Later review note."), "refreshing cards does not strand feedback behind stale loaded state");
+
+        fake.duplicateListResults = true;
+        window.dispatchEvent(new CustomEvent("copper-submission-changed"));
+        await waitFor(() => document.querySelectorAll(".submission-card").length === 1, "duplicate server rows are deduplicated");
+        assert(document.querySelectorAll(".submission-card").length === 1, "one card is rendered per unique submission ID");
+        fake.duplicateListResults = false;
 
         // Resubmission of the same project without a cover goes through resubmit_game and keeps the submission ID.
         const beforeUpdatedAt = fake.submissions[0].updated_at;
@@ -178,6 +227,58 @@
         assert(fake.calls.filter((call) => call.name === "submit_game").length === 1 && fake.submissions.length === 1, "resubmission never creates a duplicate submission");
         assert(confirmMessages.length === 1 && /Resubmit the last saved version/.test(confirmMessages[0]), "resubmission asks for confirmation");
         assert(resubmit.args.p_cover_image_path === null && resubmit.args.p_remove_cover === false, "resubmission without a cover omits cover changes");
+
+        const reviewSubmission = { id: "submission-review", user_id: "account-1", source_project_id: reviewProject.id, title: reviewProject.title, description: "Review state fixture.", controls: "Space", status: "changes_requested", created_at: fake.stamp(), updated_at: fake.stamp() };
+        fake.submissions.push(reviewSubmission);
+        window.dispatchEvent(new CustomEvent("copper-submission-changed"));
+        await waitFor(() => document.querySelectorAll(".submission-card").length === 2, "multiple submissions render separately");
+        const reviewFeedback = [{ event_type: "changes_requested", feedback: "Review project note.", created_at: "2026-02-01T00:00:00.000Z" }];
+        fake.feedbackBySubmission.set(reviewSubmission.id, reviewFeedback);
+        const reviewCard = document.querySelector(`[data-submission-id="${reviewSubmission.id}"]`);
+        fake.failFeedbackFor.add(reviewSubmission.id);
+        reviewCard.querySelector("button").click();
+        await waitFor(() => reviewCard.querySelector("button").textContent === "Retry feedback", "failed feedback retry control");
+        assert(reviewCard.querySelector(".submission-details .is-error") && reviewCard.querySelector("button").textContent === "Retry feedback", "feedback errors are visible with a retry action");
+        fake.failFeedbackFor.delete(reviewSubmission.id);
+        reviewCard.querySelector("button").click();
+        await waitFor(() => reviewCard.textContent.includes("Review project note."), "feedback retry succeeds");
+        assert(reviewCard.textContent.includes("Review project note."), "multiple submissions load feedback independently");
+
+        fake.deferFeedbackFor.add(reviewSubmission.id);
+        window.dispatchEvent(new CustomEvent("copper-submission-changed"));
+        await waitFor(() => document.querySelector(`[data-submission-id="${reviewSubmission.id}"]`) !== reviewCard, "review card refresh before deferred feedback");
+        const pendingCard = document.querySelector(`[data-submission-id="${reviewSubmission.id}"]`);
+        pendingCard.querySelector("button").click();
+        await waitFor(() => fake.pendingFeedback.has(reviewSubmission.id), "deferred feedback request starts");
+        window.dispatchEvent(new CustomEvent("copper-submission-changed"));
+        await waitFor(() => document.querySelector(`[data-submission-id="${reviewSubmission.id}"]`) !== pendingCard, "card is replaced during feedback request");
+        fake.pendingFeedback.get(reviewSubmission.id)({ data: reviewFeedback, error: null });
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        const activeReviewCard = document.querySelector(`[data-submission-id="${reviewSubmission.id}"]`);
+        assert(!pendingCard.isConnected && !activeReviewCard.textContent.includes("Review project note."), "stale feedback cannot modify a replaced card");
+        fake.deferFeedbackFor.delete(reviewSubmission.id);
+        activeReviewCard.querySelector("button").click();
+        await waitFor(() => activeReviewCard.textContent.includes("Review project note."), "feedback remains available after replacement");
+
+        assert(document.querySelector(`[data-project-id="${reviewProject.id}"] .project-card-actions button:last-child`).textContent === "Revise and Resubmit", "changes-requested projects show the revision action");
+        assert(document.querySelector(`[data-project-id="${sameTitleProject.id}"] .project-card-actions button:last-child`).textContent === "Submit Game", "project status uses UUID links rather than matching titles");
+        select.value = reviewProject.id;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        await waitFor(() => sendButton.textContent === "Revise and Resubmit", "form reflects changes-requested status");
+        reviewSubmission.status = "rejected";
+        window.dispatchEvent(new CustomEvent("copper-submission-changed"));
+        await waitFor(() => document.querySelector(`[data-project-id="${reviewProject.id}"] .project-card-actions button:last-child`)?.textContent === "Revise and Resubmit", "rejected projects remain revisable");
+        reviewSubmission.status = "approved";
+        window.dispatchEvent(new CustomEvent("copper-submission-changed"));
+        await waitFor(() => document.querySelector(`[data-project-id="${reviewProject.id}"] .project-card-actions button:last-child`)?.textContent === "Approved", "approved project action");
+        const approvedProjectButton = document.querySelector(`[data-project-id="${reviewProject.id}"] .project-card-actions button:last-child`);
+        assert(approvedProjectButton.disabled, "approved project cannot be resubmitted from its saved-game card");
+        select.value = reviewProject.id;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        await waitFor(() => sendButton.disabled && sendButton.textContent === "Approved — resubmission unavailable", "approved form action");
+        select.value = project.id;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        await waitFor(() => sendButton.textContent === "Update / Resubmit" && !sendButton.disabled, "return to resubmittable project");
 
         // Replace: add a cover, then resubmit.
         const file = new File(["fake png bytes"], "cover.png", { type: "image/png" });
@@ -265,11 +366,46 @@
         window.dispatchEvent(new CustomEvent("copper-submit-saved-game", { detail: { projectId: project.id } }));
         await waitFor(() => /check whether this game was already submitted/.test(messageText()), "linked-submission lookup failure message");
         assert(document.querySelector("#submission-message").classList.contains("is-error"), "lookup failure is shown as an error");
+        assert(sendButton.disabled && sendButton.textContent === "Submission status unavailable", "a failed form lookup disables the unsafe submit action");
         assert(fake.unscopedLookups.length === 0 && fake.scopedLookups > 0, "every linked-submission lookup is scoped to the signed-in user");
+
+        fake.failListForUserId = "account-1";
+        window.dispatchEvent(new CustomEvent("copper-submission-changed"));
+        await waitFor(() => {
+          const button = document.querySelector(`[data-project-id="${project.id}"] .project-card-actions button:last-child`);
+          return button?.disabled && button.textContent === "Submission status unavailable";
+        }, "failed saved-game status lookup");
+        assert(document.querySelector("#project-message").textContent.includes("Submitting is disabled"), "saved-game lookup failure is explained and cannot create a new submission");
+        fake.failListForUserId = null;
+
+        const accountTwoProject = await store.createProject({ title: "Second Account Game", source: "print('second account')\n", ownerId: "account-2" });
+        fake.deferLists = true;
+        fake.session = { user: { id: "account-1" } };
+        for (const callback of fake.listeners) callback("TOKEN_REFRESHED", fake.session);
+        await waitFor(() => fake.deferredLists.length >= 2, "first account refresh requests");
+        const oldRequestCount = fake.deferredLists.length;
+        fake.session = { user: { id: "account-2" } };
+        for (const callback of fake.listeners) callback("SIGNED_IN", fake.session);
+        await waitFor(() => fake.deferredLists.length >= oldRequestCount + 2, "second account refresh requests");
+        const newRequests = fake.deferredLists.slice(oldRequestCount);
+        for (const request of newRequests) request.resolve({ data: request.rows, error: null });
+        await waitFor(() => document.querySelector("#submissions-message").textContent.includes("haven’t submitted"), "new account submissions load");
+        const oldRequests = fake.deferredLists.slice(0, oldRequestCount);
+        for (const request of oldRequests) request.resolve({ data: request.rows, error: null });
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        assert(document.querySelectorAll(".submission-card").length === 0 && document.querySelector("#submissions-message").textContent.includes("haven’t submitted"), "older account responses cannot restore stale submissions after authentication changes");
+        assert(document.querySelector(`[data-project-id="${accountTwoProject.id}"]`), "saved projects refresh for the newly signed-in account");
+        fake.deferLists = false;
+        fake.session = { user: { id: "account-1" } };
+        for (const callback of fake.listeners) callback("SIGNED_IN", fake.session);
+        await waitFor(() => document.querySelectorAll(".submission-card").length === 2, "original account submission list returns");
+        await store.deleteProject(accountTwoProject.id, "account-2");
       } finally {
         window.confirm = confirmOriginal;
       }
       await store.deleteProject(project.id, "account-1");
+      await store.deleteProject(reviewProject.id, "account-1");
+      await store.deleteProject(sameTitleProject.id, "account-1");
       await store.deleteProject(guestProject.id, "guest");
       await store.clearSubmissionDraft("form");
       output.textContent = results.join("\n");

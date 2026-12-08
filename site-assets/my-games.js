@@ -1,4 +1,6 @@
 import * as auth from "./auth.js";
+import { supabase } from "./supabase-client.js";
+import { friendlyLookupError, getSubmissionAction, listUserSubmissions, uniqueSubmissionsById } from "./submissions.js";
 
 const grid = document.querySelector("#project-grid");
 const count = document.querySelector("#project-count");
@@ -37,9 +39,10 @@ function coverUrl(project) {
   catch { return DEFAULT_COVER; }
 }
 
-function renderProject(project) {
+function renderProject(project, submissionsByProject, lookupFailed) {
   const card = document.createElement("article");
   card.className = "project-card";
+  card.dataset.projectId = project.id;
   const art = document.createElement("div");
   art.className = "project-thumbnail";
   const image = document.createElement("img");
@@ -94,9 +97,13 @@ function renderProject(project) {
     await projectStore.deleteProject(project.id, ownerId);
     await refresh();
   }));
-  actions.append(actionButton("Submit Game", () => {
+  const submission = submissionsByProject.get(project.id);
+  const submissionAction = getSubmissionAction(submission?.status ?? null, { lookupFailed });
+  const submitButton = actionButton(submissionAction.projectLabel, () => {
     window.dispatchEvent(new CustomEvent("copper-submit-saved-game", { detail: { projectId: project.id } }));
-  }));
+  });
+  submitButton.disabled = submissionAction.disabled;
+  actions.append(submitButton);
 
   body.append(title, modified, actions);
   card.append(art, body);
@@ -109,14 +116,37 @@ async function refresh() {
   message.hidden = true;
   try {
     projectStore ||= await import("./project-store.js");
-    const projects = await projectStore.listProjects(ownerId);
+    const currentOwner = ownerId;
+    const [projectResult, submissionResult] = await Promise.allSettled([
+      projectStore.listProjects(currentOwner),
+      currentOwner === "guest"
+        ? Promise.resolve([])
+        : supabase
+          ? listUserSubmissions(supabase, currentOwner)
+          : Promise.reject(new Error("Submission status is unavailable.")),
+    ]);
     if (generation !== refreshGeneration) return;
+    if (projectResult.status === "rejected") throw projectResult.reason;
+    const projects = projectResult.value;
+    const lookupFailed = currentOwner !== "guest" && submissionResult.status === "rejected";
+    const submissions = submissionResult.status === "fulfilled" ? uniqueSubmissionsById(submissionResult.value) : [];
+    const submissionsByProject = new Map();
+    for (const submission of submissions) {
+      if (submission.source_project_id && !submissionsByProject.has(submission.source_project_id)) {
+        submissionsByProject.set(submission.source_project_id, submission);
+      }
+    }
     count.textContent = `${projects.length} ${projects.length === 1 ? "game" : "games"} saved here`;
     if (!projects.length) {
+      if (lookupFailed) {
+        showMessage(`${friendlyLookupError(submissionResult.reason)} There are no saved games to display.`, true);
+        return;
+      }
       showMessage("You haven’t saved a game yet. Start in Game Studio, then press Save whenever you’re ready to give your project a name.");
       return;
     }
-    for (const project of projects) grid.append(renderProject(project));
+    for (const project of projects) grid.append(renderProject(project, submissionsByProject, lookupFailed));
+    if (lookupFailed) showMessage(`${friendlyLookupError(submissionResult.reason)} Submitting is disabled until the status check succeeds.`, true);
   } catch (error) {
     if (generation !== refreshGeneration) return;
     count.textContent = "Your local projects could not be loaded";
@@ -147,6 +177,7 @@ async function initialize() {
       void refresh();
     });
   } catch { /* Browser-local projects remain available if authentication is not configured. */ }
+  window.addEventListener("copper-submission-changed", () => void refresh());
 }
 
 void initialize();

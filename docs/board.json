@@ -11,7 +11,7 @@
     {
       "id": "REV-001",
       "title": "Restore reviewer queue loading",
-      "status": "ready",
+      "status": "testing",
       "priority": "critical",
       "depends_on": [
         "SUB-001"

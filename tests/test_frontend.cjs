@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
+const { pathToFileURL } = require("node:url");
 const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "../site-assets/site.js"), "utf8");
@@ -251,8 +252,9 @@ test("submission frontend uses the existing authenticated RPCs and preserves the
   assert.match(submissionMigration, /INSERT INTO public\.submission_events\(submission_id,actor_id,event_type,details\)\s*VALUES \(p_submission_id,v_user_id,'resubmitted'/);
   assert.doesNotMatch(submissionMigration, /SET status = 'under_review'/);
   assert.match(submissionApi, /\.eq\("user_id", userId\)\.eq\("source_project_id", projectId\)/);
-  assert.equal((submissionUi.match(/\.eq\("user_id", session\.user\.id\)\.eq\("source_project_id"/g) || []).length, 3, "openForm, handleSubmit and the project-select handler scope their lookups to the user");
-  assert.doesNotMatch(submissionUi.replace(/\.eq\("user_id", session\.user\.id\)\.eq\("source_project_id"/g, ""), /\.eq\("source_project_id"/);
+  assert.equal((submissionUi.match(/\.eq\("user_id", userId\)\.eq\("source_project_id"/g) || []).length, 1, "form opening and project selection share one user-scoped status lookup");
+  assert.match(submissionUi, /\.eq\("user_id", session\.user\.id\)\.eq\("source_project_id"/);
+  assert.doesNotMatch(submissionUi.replace(/\.eq\("user_id", userId\)\.eq\("source_project_id"/g, "").replace(/\.eq\("user_id", session\.user\.id\)\.eq\("source_project_id"/g, ""), /\.eq\("source_project_id"/);
   assert.match(submissionApi, /await coverIsReferenced\(client, userId, projectId, path\) === false/);
   assert.match(submissionUi, /friendlyLookupError\(error\), true/);
   assert.match(submissionMigration, /status = ANY \(ARRAY\['submitted'::text, 'changes_requested'::text, 'approved'::text, 'rejected'::text\]\)/);
@@ -260,7 +262,8 @@ test("submission frontend uses the existing authenticated RPCs and preserves the
 
 test("submission errors map to accurate plain messages and keep a generic fallback", async () => {
   Object.defineProperty(globalThis, "navigator", { value: { onLine: true }, configurable: true });
-  const { friendlySubmissionError, friendlyLookupError } = await import(path.join(__dirname, "../site-assets/submissions.js"));
+  const submissionsUrl = pathToFileURL(path.resolve(__dirname, "../site-assets/submissions.js")).href;
+  const { friendlySubmissionError, friendlyLookupError } = await import(submissionsUrl);
   const text = (message) => friendlySubmissionError(new Error(message));
   // Texts below are the RAISE EXCEPTION messages in the migration (or the form's own thrown errors).
   for (const message of ["Approved submissions are finalized", "This project’s submission is approved and finalized."]) {
@@ -278,4 +281,18 @@ test("submission errors map to accurate plain messages and keep a generic fallba
   assert.match(text("something unexpected happened"), /couldn’t submit this game right now/);
   assert.match(friendlyLookupError(new Error("lookup failed")), /check whether this game was already submitted/);
   assert.doesNotMatch(friendlyLookupError(new Error("lookup failed")), /couldn’t submit/);
+});
+
+test("submission actions are centralized and duplicate records collapse by ID", async () => {
+  const submissionsUrl = pathToFileURL(path.resolve(__dirname, "../site-assets/submissions.js")).href;
+  const { getSubmissionAction, uniqueSubmissionsById } = await import(submissionsUrl);
+  assert.deepEqual(getSubmissionAction(null), { projectLabel: "Submit Game", formLabel: "Submit for review", disabled: false });
+  assert.equal(getSubmissionAction("submitted").projectLabel, "Update / Resubmit");
+  assert.equal(getSubmissionAction("changes_requested").formLabel, "Revise and Resubmit");
+  assert.equal(getSubmissionAction("rejected").projectLabel, "Revise and Resubmit");
+  assert.equal(getSubmissionAction("approved").disabled, true);
+  assert.equal(getSubmissionAction("approved").projectLabel, "Approved");
+  assert.equal(getSubmissionAction(null, { lookupFailed: true }).disabled, true);
+  const duplicate = { id: "same-id", source_project_id: "project-1" };
+  assert.deepEqual(uniqueSubmissionsById([duplicate, { ...duplicate }, { id: "other-id" }]), [duplicate, { id: "other-id" }]);
 });

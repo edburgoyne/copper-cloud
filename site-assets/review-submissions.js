@@ -21,6 +21,22 @@ const RECOMMENDATIONS = {
 let activeSession = null;
 let activeRole = null;
 let generation = 0;
+let roleGeneration = 0;
+
+const QUEUE_COLUMNS = "id,user_id,title,description,controls,source_code,status,created_at,updated_at";
+
+function isMissingCoverImageColumn(error) {
+  const detail = [error?.message, error?.details, error?.hint].filter(Boolean).join(" ").toLowerCase();
+  return detail.includes("cover_image_path") && /column|schema cache|does not exist|not found|could not find/.test(detail);
+}
+
+function explainQueueLoadError(error) {
+  const text = String(error?.message || "").toLowerCase();
+  if (/you must be logged in|not signed in/.test(text)) return "Your session ended. Log in again to load the review queue.";
+  if (/admin permissions required|super admin permissions required/.test(text)) return "Your account does not have permission to view the review queue.";
+  if (!navigator.onLine || /fetch|network|offline/.test(text)) return "We couldn’t reach Copper Cloud. Check your connection and try loading the review queue again.";
+  return "The review queue couldn’t be loaded. Refresh the page and try again.";
+}
 
 function setAccess(text, linkToLogin = false) {
   accessMessage.replaceChildren();
@@ -318,10 +334,17 @@ async function refreshQueue() {
   message.classList.remove("is-error");
   message.textContent = "Loading open submissions…";
   try {
-    const { data, error } = await supabase.from("game_submissions")
-      .select("id,user_id,title,description,controls,source_code,status,created_at,updated_at,cover_image_path")
+    let result = await supabase.from("game_submissions")
+      .select(`${QUEUE_COLUMNS},cover_image_path`)
       .in("status", OPEN_STATUSES)
       .order("created_at", { ascending: true });
+    if (result.error && isMissingCoverImageColumn(result.error)) {
+      result = await supabase.from("game_submissions")
+        .select(QUEUE_COLUMNS)
+        .in("status", OPEN_STATUSES)
+        .order("created_at", { ascending: true });
+    }
+    const { data, error } = result;
     if (error) throw error;
     if (ownGeneration !== generation) return;
     const submissions = data || [];
@@ -335,18 +358,26 @@ async function refreshQueue() {
   } catch (error) {
     if (ownGeneration !== generation) return;
     message.classList.add("is-error");
-    message.textContent = explainError(error);
+    message.textContent = explainQueueLoadError(error);
     count.textContent = "The review queue could not be loaded";
   }
 }
 
 async function loadRole(session) {
+  const ownRoleGeneration = ++roleGeneration;
   activeSession = session;
+  activeRole = null;
+  generation++;
+  list.replaceChildren();
+  count.textContent = "";
+  message.hidden = true;
+  if (session?.user?.id) setAccess("Checking reviewer permissions…");
   if (!session?.user?.id) {
     setAccess("Log in with an admin or super-admin account to review game submissions.", true);
     return;
   }
   const { data, error } = await auth.getProfile(session.user.id);
+  if (ownRoleGeneration !== roleGeneration) return;
   if (error || !data) {
     setAccess("We couldn’t verify your reviewer permissions. Refresh the page or log in again.");
     return;
