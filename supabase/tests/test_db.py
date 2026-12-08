@@ -12,7 +12,13 @@ import uuid
 from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
 
-import psycopg
+try:
+    import psycopg
+except ImportError as error:
+    raise ImportError(
+        "psycopg is not installed. Install the database test requirements into the active venv: "
+        "python -m pip install -r requirements-db.txt"
+    ) from error
 
 
 BASE_URL = os.environ.get("SUPABASE_TEST_URL")
@@ -57,7 +63,7 @@ class SupabaseDatabaseTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not all((BASE_URL, ANON_KEY, DB_URL)):
-            raise RuntimeError("Run this suite via python scripts/test_supabase_db.py")
+            raise RuntimeError("Run this suite via python tests/test_supabase_db.py")
         cls.db = psycopg.connect(DB_URL)
         cls.api_base = "/rest/v1"
 
@@ -85,11 +91,15 @@ class SupabaseDatabaseTests(unittest.TestCase):
     def rpc(self, user, name, body):
         if name == "submit_game" and "p_project_id" not in body:
             body = body | {"p_project_id": str(uuid.uuid4())}
+        if name == "submit_game":
+            # submit_game has no SQL default for the cover; the frontend always sends it (null when absent).
+            body = dict(body)
+            body.setdefault("p_cover_image_path", None)
         if name == "resubmit_game" and "p_project_id" not in body and body.get("p_submission_id"):
             row = self.sql("SELECT source_project_id,updated_at FROM public.game_submissions WHERE id=%s", (body["p_submission_id"],))
-            body = body | {"p_project_id": str(row[0][0]) if row and row[0][0] else str(uuid.uuid4()), "p_expected_updated_at": row[0][1].isoformat() if row else None, "p_cover_image_path": None}
+            body = body | {"p_project_id": str(row[0][0]) if row and row[0][0] else str(uuid.uuid4()), "p_expected_updated_at": row[0][1].isoformat() if row else None}
         if name == "resubmit_game":
-            body = {key: value for key, value in body.items() if key != "p_remove_cover"}
+            body = dict(body)
             body.setdefault("p_cover_image_path", None)
         return api(f"{self.api_base}/rpc/{name}", body, user.get("token") if user else None)
 
@@ -165,20 +175,21 @@ class SupabaseDatabaseTests(unittest.TestCase):
             SELECT
               has_function_privilege('authenticated','public.change_username(text)','EXECUTE'),
               has_function_privilege('anon','public.change_username(text)','EXECUTE'),
-              has_function_privilege('authenticated','public.resubmit_game(uuid,uuid,timestamp with time zone,text,text,text,text,text)','EXECUTE'),
-              has_function_privilege('anon','public.resubmit_game(uuid,uuid,timestamp with time zone,text,text,text,text,text)','EXECUTE'),
+              has_function_privilege('authenticated','public.resubmit_game(uuid,uuid,timestamp with time zone,text,text,text,text,text,boolean)','EXECUTE'),
+              has_function_privilege('anon','public.resubmit_game(uuid,uuid,timestamp with time zone,text,text,text,text,text,boolean)','EXECUTE'),
               has_function_privilege('authenticated','public.submit_game(text,text,text,text,text,uuid)','EXECUTE'),
               has_function_privilege('anon','public.submit_game(text,text,text,text,text,uuid)','EXECUTE'),
               to_regprocedure('public.submit_game(text,text,text,text)') IS NULL,
               to_regprocedure('public.submit_game(text,text,text,text,text)') IS NULL,
               to_regprocedure('public.edit_submission(uuid,text,text,text,text)') IS NULL,
               to_regprocedure('public.edit_submission(uuid,text,text,text,text,text,boolean)') IS NULL,
+              to_regprocedure('public.resubmit_game(uuid,uuid,timestamp with time zone,text,text,text,text,text)') IS NULL,
               has_function_privilege('authenticated','public.review_submission(uuid,text,text)','EXECUTE'),
               has_function_privilege('anon','public.review_submission(uuid,text,text)','EXECUTE'),
               has_function_privilege('authenticated','public.get_submission_feedback(uuid)','EXECUTE'),
               has_function_privilege('anon','public.get_submission_feedback(uuid)','EXECUTE')
         """)[0]
-        self.assertEqual(rpc_grants, (True, False, True, False, True, False, True, True, True, True, True, False, True, False))
+        self.assertEqual(rpc_grants, (True, False, True, False, True, False, True, True, True, True, True, True, False, True, False))
 
     def test_signup_profile_username_rules_and_casefold_uniqueness(self):
         player = self.account()
@@ -225,7 +236,7 @@ class SupabaseDatabaseTests(unittest.TestCase):
             status, data = self.rpc(player, "submit_game", body)
             self.assertGreaterEqual(status, 400, data)
 
-    def test_submission_source_limit_accepts_exactly_5_mib_for_submit_and_edit(self):
+    def test_submission_source_limit_accepts_exactly_5_mib_for_submit_and_resubmit(self):
         player = self.account()
         exact_limit = "x" * 5242880
         submission_id = self.create_submission(player, p_source_code=exact_limit)
@@ -281,6 +292,61 @@ class SupabaseDatabaseTests(unittest.TestCase):
         self.assertEqual(self.rpc(player, "resubmit_game", edit_with_cover | {"p_cover_image_path": None, "p_remove_cover": True})[0], 200)
         self.assertIsNone(self.sql("SELECT cover_image_path FROM public.game_submissions WHERE id=%s", (submission,))[0][0])
         self.assertIn(self.storage_request(player, f"object/submission-covers/{quote(replacement)}", None, method="DELETE")[0], (200, 204))
+
+    def upload_cover(self, user):
+        image = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j5ZsAAAAASUVORK5CYII=")
+        path = f"{user['id']}/{uuid.uuid4()}.png"
+        status, result = self.storage_request(user, f"object/submission-covers/{quote(path)}", image, "image/png")
+        self.assertIn(status, (200, 201), result)
+        return path
+
+    def cover_of(self, submission_id):
+        return self.sql("SELECT cover_image_path FROM public.game_submissions WHERE id=%s", (submission_id,))[0][0]
+
+    def test_resubmit_cover_preserved_replaced_removed_and_invalid_combination(self):
+        player = self.account()
+        project_id = str(uuid.uuid4())
+        original = self.upload_cover(player)
+        submission = self.create_submission(player, p_project_id=project_id, p_cover_image_path=original)
+        # rpc() fills in the linked project ID and current version token for each call.
+        base = VALID | {"p_submission_id": submission}
+
+        # Omitting the cover argument entirely keeps the existing cover.
+        self.assertEqual(self.rpc(player, "resubmit_game", base | {"p_source_code": "print('omitted cover')"})[0], 200)
+        self.assertEqual(self.cover_of(submission), original)
+        # An explicit null cover with p_remove_cover=false also keeps it.
+        self.assertEqual(self.rpc(player, "resubmit_game", base | {"p_cover_image_path": None, "p_remove_cover": False})[0], 200)
+        self.assertEqual(self.cover_of(submission), original)
+
+        # A replacement cover together with removal is rejected and changes nothing.
+        replacement = self.upload_cover(player)
+        status, data = self.rpc(player, "resubmit_game", base | {"p_cover_image_path": replacement, "p_remove_cover": True})
+        self.assertGreaterEqual(status, 400, data)
+        self.assertRegex(str(data), "not both")
+        self.assertEqual(self.cover_of(submission), original)
+
+        # An explicit replacement swaps the cover.
+        self.assertEqual(self.rpc(player, "resubmit_game", base | {"p_cover_image_path": replacement})[0], 200)
+        self.assertEqual(self.cover_of(submission), replacement)
+
+        # Only p_remove_cover=true clears it.
+        self.assertEqual(self.rpc(player, "resubmit_game", base | {"p_remove_cover": True})[0], 200)
+        self.assertIsNone(self.cover_of(submission))
+        for path in (original, replacement):
+            self.assertIn(self.storage_request(player, f"object/submission-covers/{quote(path)}", None, method="DELETE")[0], (200, 204))
+
+    def test_decide_submission_records_approved_and_rejected_events(self):
+        player, super_admin = self.account(), self.account("super_admin")
+        for decision, status_value in (("approve", "approved"), ("reject", "rejected")):
+            item = self.create_submission(player, p_title=f"Decision {decision}")
+            feedback = f"Final {decision} note"
+            status, data = self.rpc(super_admin, "decide_submission", {"p_submission_id": item, "p_decision": decision, "p_feedback": feedback})
+            self.assertEqual(status, 204, data)
+            self.assertEqual(self.sql("SELECT status FROM public.game_submissions WHERE id=%s", (item,))[0][0], status_value)
+            event_type, details, _ = self.events(item)[-1]
+            self.assertEqual(event_type, status_value)
+            self.assertEqual(details["decision"], decision)
+            self.assertEqual(details["feedback"], feedback)
 
     def create_submission_with_cover(self, user, path):
         values = VALID | {"p_cover_image_path": path, "p_project_id": str(uuid.uuid4())}
@@ -343,7 +409,7 @@ class SupabaseDatabaseTests(unittest.TestCase):
         self.assertEqual(self.sql("SELECT status FROM public.game_submissions WHERE id=%s", (submission,))[0][0], "submitted")
         self.assertIn("rejected", [event[0] for event in self.events(submission)])
 
-    def test_edit_owner_only_content_events_and_updated_at_rules(self):
+    def test_resubmit_owner_only_content_events_and_updated_at_rules(self):
         player, other = self.account(), self.account()
         submission_id = self.create_submission(player)
         edit_body = {"p_submission_id": submission_id, "p_title": "Someone Else", "p_description": VALID["p_description"], "p_controls": VALID["p_controls"], "p_source_code": VALID["p_source_code"]}
@@ -352,7 +418,7 @@ class SupabaseDatabaseTests(unittest.TestCase):
         owner_body = edit_body | {"p_title": VALID["p_title"]}
         self.assertEqual(self.rpc(player, "resubmit_game", owner_body)[0], 200)
         same = self.sql("SELECT updated_at FROM public.game_submissions WHERE id=%s", (submission_id,))[0][0]
-        self.assertEqual(before, same)
+        self.assertGreater(same, before, "every resubmission advances the version token")
         changed_body = owner_body | {"p_title": "Cloud Hopper Plus", "p_source_code": "print('updated')"}
         self.assertEqual(self.rpc(player, "resubmit_game", changed_body)[0], 200)
         after = self.sql("SELECT updated_at FROM public.game_submissions WHERE id=%s", (submission_id,))[0][0]
@@ -361,7 +427,7 @@ class SupabaseDatabaseTests(unittest.TestCase):
         self.assertIn("source_updated", event_types)
         self.assertIn("metadata_updated", event_types)
 
-    def test_changes_requested_reedit_and_finalized_edits_rejected(self):
+    def test_changes_requested_and_rejected_resubmit_while_approved_is_finalized(self):
         player, admin, super_admin = self.account(), self.account("admin"), self.account("super_admin")
         requested = self.create_submission(player)
         status, data = self.rpc(admin, "review_submission", {"p_submission_id": requested, "p_recommendation": "request_changes", "p_feedback": "Add scoring"})
@@ -462,6 +528,125 @@ class SupabaseDatabaseTests(unittest.TestCase):
         self.assertLess(reviewed_at, current)
         self.assertIn("approval_recommended", [row[0] for row in self.events(item)])
         self.assertIn("source_updated", [row[0] for row in self.events(item)])
+
+    def test_resubmit_open_submission_cap_enforcement_and_already_open_allowed(self):
+        player, admin, super_admin = self.account(), self.account("admin"), self.account("super_admin")
+        rejected_project = str(uuid.uuid4())
+        rejected_id = self.create_submission(player, p_title="Rejected Slot", p_project_id=rejected_project)
+        self.assertEqual(
+            self.rpc(super_admin, "decide_submission", {"p_submission_id": rejected_id, "p_decision": "reject", "p_feedback": "Needs work"})[0],
+            204,
+        )
+
+        # Fill all 3 open slots: two 'submitted' and one 'changes_requested'.
+        open_submitted = self.create_submission(player, p_title="Open Slot 1")
+        open_Second = self.create_submission(player, p_title="Open Slot 2")
+        open_changes = self.create_submission(player, p_title="Open Slot 3")
+        self.assertEqual(
+            self.rpc(admin, "review_submission", {"p_submission_id": open_changes, "p_recommendation": "request_changes", "p_feedback": "Adjust speed"})[0],
+            204,
+        )
+
+        # (a) With 3 open submissions, resubmitting a 4th rejected submission is blocked.
+        self.assert_rpc_error(
+            player,
+            "resubmit_game",
+            VALID | {"p_submission_id": rejected_id, "p_source_code": "print('blocked retry')"},
+            "You already have three open game submissions",
+        )
+        self.assertEqual(self.sql("SELECT status FROM public.game_submissions WHERE id=%s", (rejected_id,))[0][0], "rejected")
+
+        # (c) Resubmitting already-open rows ('submitted' and 'changes_requested') at 3 open still succeeds.
+        self.assertEqual(
+            self.rpc(player, "resubmit_game", VALID | {"p_submission_id": open_submitted, "p_source_code": "print('still open 1')"})[0],
+            200,
+        )
+        self.assertEqual(
+            self.rpc(player, "resubmit_game", VALID | {"p_submission_id": open_changes, "p_source_code": "print('addressed changes')"})[0],
+            200,
+        )
+        self.assertEqual(
+            self.sql("SELECT count(*) FROM public.game_submissions WHERE user_id=%s AND status IN ('submitted','changes_requested')", (player["id"],))[0][0],
+            3,
+        )
+
+        # (b) Closing one open slot allows resubmitting the rejected submission.
+        self.assertEqual(
+            self.rpc(super_admin, "decide_submission", {"p_submission_id": open_Second, "p_decision": "reject", "p_feedback": "Closing slot"})[0],
+            204,
+        )
+        self.assertEqual(
+            self.rpc(player, "resubmit_game", VALID | {"p_submission_id": rejected_id, "p_source_code": "print('retry now fits')"})[0],
+            200,
+        )
+        self.assertEqual(self.sql("SELECT status FROM public.game_submissions WHERE id=%s", (rejected_id,))[0][0], "submitted")
+        self.assertEqual(
+            self.sql("SELECT count(*) FROM public.game_submissions WHERE user_id=%s AND status IN ('submitted','changes_requested')", (player["id"],))[0][0],
+            3,
+        )
+
+    def test_concurrent_submit_and_rejected_resubmit_race_for_third_slot(self):
+        player, super_admin = self.account(), self.account("super_admin")
+        for round_index in range(4):
+            # Close any existing open rows from the previous round so each round starts with 2 open + 1 rejected.
+            for (open_id,) in self.sql(
+                "SELECT id FROM public.game_submissions WHERE user_id=%s AND status IN ('submitted','changes_requested')",
+                (player["id"],),
+            ):
+                self.assertEqual(
+                    self.rpc(super_admin, "decide_submission", {"p_submission_id": str(open_id), "p_decision": "approve", "p_feedback": "Closed"})[0],
+                    204,
+                )
+
+            rejected_project = str(uuid.uuid4())
+            rejected_id = self.create_submission(player, p_title=f"Race Rejected {round_index}", p_project_id=rejected_project)
+            self.assertEqual(
+                self.rpc(super_admin, "decide_submission", {"p_submission_id": rejected_id, "p_decision": "reject", "p_feedback": "Try again"})[0],
+                204,
+            )
+            expected_updated_at = self.sql("SELECT updated_at FROM public.game_submissions WHERE id=%s", (rejected_id,))[0][0].isoformat()
+            self.create_submission(player, p_title=f"Race Open A {round_index}")
+            self.create_submission(player, p_title=f"Race Open B {round_index}")
+
+            resubmit_payload = VALID | {
+                "p_submission_id": rejected_id,
+                "p_project_id": rejected_project,
+                "p_expected_updated_at": expected_updated_at,
+                "p_source_code": f"print('race resubmit {round_index}')",
+                "p_cover_image_path": None,
+                "p_remove_cover": False,
+            }
+            submit_payload = VALID | {
+                "p_title": f"Race Submit {round_index}",
+                "p_project_id": str(uuid.uuid4()),
+                "p_cover_image_path": None,
+            }
+
+            barrier = threading.Barrier(2)
+
+            def run_submit():
+                barrier.wait(timeout=10)
+                return api(f"{self.api_base}/rpc/submit_game", submit_payload, player["token"])
+
+            def run_resubmit():
+                barrier.wait(timeout=10)
+                return api(f"{self.api_base}/rpc/resubmit_game", resubmit_payload, player["token"])
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                future_submit = pool.submit(run_submit)
+                future_resubmit = pool.submit(run_resubmit)
+                results = [future_submit.result(), future_resubmit.result()]
+
+            statuses = [status for status, _ in results]
+            self.assertEqual(statuses.count(200), 1, results)
+            failures = [data for status, data in results if status >= 400]
+            self.assertEqual(len(failures), 1, results)
+            self.assertRegex(str(failures[0]), "You already have three open game submissions")
+            open_count = self.sql(
+                "SELECT count(*) FROM public.game_submissions WHERE user_id=%s AND status IN ('submitted','changes_requested')",
+                (player["id"],),
+            )[0][0]
+            self.assertEqual(open_count, 3)
 
     def test_concurrent_submission_limit(self):
         player = self.account()

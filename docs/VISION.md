@@ -90,16 +90,15 @@ The submission lifecycle uses these statuses:
 | Status | Meaning |
 |---|---|
 | `submitted` | Awaiting review |
-| `under_review` | Being evaluated by reviewers |
 | `changes_requested` | The Super Admin has requested revisions |
-| `approved` | Final approval; submission closed |
-| `rejected` | Final rejection; submission closed |
+| `approved` | Final approval; finalized and cannot be resubmitted |
+| `rejected` | Not approved; the creator may still resubmit a revised saved version |
 
-Students may revise an existing submission only when its status is `changes_requested`.
+Students may resubmit a saved project into its existing submission when the status is `submitted`, `changes_requested`, or `rejected`.
 
-Revisions retain the original submission ID and preserve review history. Resubmitting a revision returns its status to `submitted`.
+Resubmission retains the original submission ID, overwrites the current snapshot in place, and preserves review history, including earlier rejection feedback. Resubmitting returns the status to `submitted`.
 
-Approved and rejected submissions are closed. Further attempts require creating a new submission.
+Approved submissions are finalized: they cannot be resubmitted until a separate update process is defined.
 
 ### Review and Administration
 

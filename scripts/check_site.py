@@ -99,8 +99,9 @@ def check_site(root=ROOT):
         if marker not in my_games_page:
             raise ValueError(f"My Games submission flow is missing required markup ({marker}).")
     submission_script = (site / "site-assets" / "submissions.js").read_text(encoding="utf-8")
-    if '.rpc("submit_game"' not in submission_script or "p_cover_image_path:" not in submission_script or "p_source_code:" not in submission_script:
-        raise ValueError("My Games submission flow must use the source-bearing submission RPC.")
+    for marker in ('"submit_game"', '"resubmit_game"', "p_project_id:", "p_cover_image_path:", "p_source_code:", "p_remove_cover:", "p_expected_updated_at:"):
+        if marker not in submission_script:
+            raise ValueError(f"My Games submission flow must use the project-linked submission RPC contract ({marker}).")
 
     review_page = (site / "review-submissions.html").read_text(encoding="utf-8")
     for marker in ('id="review-access-message"', 'id="review-content"', 'id="review-list"', 'site-assets/review-submissions.js'):
@@ -117,7 +118,7 @@ def check_site(root=ROOT):
         if not source_limit_migration.is_file():
             raise ValueError("Incremental source and cover image migration is missing.")
         source_limit_sql = source_limit_migration.read_text(encoding="utf-8")
-        for marker in ("5242880", "3145728", "public = false", "submit_game (", "edit_submission ("):
+        for marker in ("5242880", "3145728", "public = false", "submit_game (", "resubmit_game (", "DROP FUNCTION IF EXISTS public.edit_submission"):
             if marker not in source_limit_sql:
                 raise ValueError(f"Incremental source and image migration is missing required configuration ({marker}).")
 

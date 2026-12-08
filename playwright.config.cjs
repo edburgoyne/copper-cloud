@@ -1,4 +1,10 @@
+const path = require("path");
 const { defineConfig } = require("@playwright/test");
+
+const venvPython = process.platform === "win32"
+  ? path.join(".venv", "Scripts", "python.exe")
+  : path.join(".venv", "bin", "python");
+const siteDir = path.join("build", "site");
 
 module.exports = defineConfig({
   testDir: "./tests/browser",
@@ -12,7 +18,7 @@ module.exports = defineConfig({
       : {},
   },
   webServer: {
-    command: ".venv\\Scripts\\python.exe -m http.server 4173 --bind 127.0.0.1 --directory build\\site",
+    command: `"${venvPython}" -m http.server 4173 --bind 127.0.0.1 --directory "${siteDir}"`,
     url: "http://127.0.0.1:4173/index.html",
     reuseExistingServer: !process.env.CI,
     timeout: 15_000,

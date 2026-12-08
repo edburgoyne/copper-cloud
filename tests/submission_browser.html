@@ -24,8 +24,9 @@
       listeners: [],
       submissions: [],
       feedback: [{ event_type: "changes_requested", feedback: "Add a clear start button.", created_at: new Date().toISOString() }],
-      nextSubmitError: null, uploadCalls: [], removedPaths: [],
-      calls: [],
+      nextSubmitError: null, uploadCalls: [], removedPaths: [], tick: 0,
+      calls: [], unscopedLookups: [], scopedLookups: 0,
+      failAfterCommit: false, breakLookupAfterRpc: false, breakNextLookup: false,
       storage: { from(bucket) { return {
         upload: async (path, file, options) => { fake.uploadCalls.push({ bucket, path, file, options }); return { data: { path }, error: null }; },
         remove: async (paths) => { fake.removedPaths.push(...paths); return { data: paths.map((path) => ({ name: path })), error: null }; },
@@ -35,23 +36,56 @@
         getSession: async () => ({ data: { session: fake.session }, error: null }),
         onAuthStateChange: (callback) => { fake.listeners.push(callback); return { data: { subscription: { unsubscribe() {} } } }; },
       },
+      stamp() { fake.tick += 1; return new Date(Date.UTC(2026, 0, 1, 0, 0, fake.tick)).toISOString(); },
       rpc: async (name, args) => {
         fake.calls.push({ name, args });
+        if (fake.breakLookupAfterRpc) { fake.breakLookupAfterRpc = false; fake.breakNextLookup = true; }
+        // Simulates the server committing a change while the response is lost on the way back.
+        const committed = (id) => {
+          if (!fake.failAfterCommit) return { data: id, error: null };
+          fake.failAfterCommit = false;
+          return { data: null, error: { message: "Failed to fetch" } };
+        };
         if (name === "get_submission_feedback") return { data: fake.feedback, error: null };
         if (fake.nextSubmitError) {
           const error = fake.nextSubmitError;
           fake.nextSubmitError = null;
           return { data: null, error: { message: error } };
         }
-        const id = `submission-${fake.submissions.length + 1}`;
-        fake.submissions = [{ id, user_id: fake.session.user.id, title: args.p_title, description: args.p_description, controls: args.p_controls, status: "submitted", created_at: new Date().toISOString(), updated_at: new Date().toISOString() }];
-        return { data: id, error: null };
+        if (name === "submit_game") {
+          const id = `submission-${fake.submissions.length + 1}`;
+          const stamp = fake.stamp();
+          fake.submissions.push({ id, user_id: fake.session.user.id, source_project_id: args.p_project_id, title: args.p_title, description: args.p_description, controls: args.p_controls, cover_image_path: args.p_cover_image_path, status: "submitted", created_at: stamp, updated_at: stamp });
+          return committed(id);
+        }
+        if (name === "resubmit_game") {
+          const row = fake.submissions.find((item) => item.id === args.p_submission_id && item.source_project_id === args.p_project_id);
+          if (!row) return { data: null, error: { message: "Submission not found" } };
+          if (row.updated_at !== args.p_expected_updated_at) return { data: null, error: { message: "stale update" } };
+          if (args.p_cover_image_path && args.p_remove_cover) return { data: null, error: { message: "invalid cover combination" } };
+          Object.assign(row, { title: args.p_title, description: args.p_description, controls: args.p_controls, status: "submitted", updated_at: fake.stamp() });
+          if (args.p_cover_image_path) row.cover_image_path = args.p_cover_image_path;
+          else if (args.p_remove_cover) row.cover_image_path = null;
+          return committed(row.id);
+        }
+        return { data: null, error: { message: `unexpected rpc ${name}` } };
       },
       from(table) {
+        const filters = {};
+        const matches = () => fake.submissions.filter((row) => Object.entries(filters).every(([key, value]) => row[key] === value)).map((row) => ({ ...row }));
         const query = {
           select() { return query; },
-          eq(column, value) { fake.lastFilter = [table, column, value]; return query; },
-          order() { return Promise.resolve({ data: fake.submissions, error: null }); },
+          eq(column, value) { filters[column] = value; fake.lastFilter = [table, column, value]; return query; },
+          order() { return Promise.resolve({ data: matches(), error: null }); },
+          maybeSingle() {
+            if (filters.source_project_id !== undefined) {
+              // Every linked-submission lookup must be limited to the signed-in user.
+              if (filters.user_id !== undefined && filters.user_id === fake.session?.user?.id) fake.scopedLookups += 1;
+              else fake.unscopedLookups.push({ ...filters });
+            }
+            if (fake.breakNextLookup) { fake.breakNextLookup = false; return Promise.resolve({ data: null, error: { message: "lookup failed" } }); }
+            return Promise.resolve({ data: matches()[0] || null, error: null });
+          },
         };
         return query;
       },
@@ -79,59 +113,164 @@
       let sourceLimitError = "";
       try { submissionApi.validateSubmission({ title: "Five MiB Game", description: "Exact source size", controls: "Arrow keys" }, `${maxPython}x`); } catch (error) { sourceLimitError = error.message; }
       assert(sourceLimitError.includes("5 MiB"), "submission validation rejects over-limit source without truncation");
-      const project = await store.createProject({ title: "Browser Submit Game", source: "print('from saved project')\n", ownerId: "guest" });
+      const guestProject = await store.createProject({ title: "Guest Game", source: "print('guest project')\n", ownerId: "guest" });
+      const project = await store.createProject({ title: "Browser Submit Game", source: "print('from saved project')\n", ownerId: "account-1" });
       await import("../site-assets/submission-ui.js");
       await waitFor(() => document.querySelector("#submission-project").options.length > 1, "saved project choice");
       const select = document.querySelector("#submission-project");
-      select.value = project.id;
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-      document.querySelector("#submission-description").value = "A game about exploring.";
-      document.querySelector("#submission-controls").value = "Use arrow keys to move.";
-      document.querySelector("#submission-form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-      await waitFor(() => !document.querySelector("#submission-auth-notice").hidden, "guest login notice");
-      assert(fake.calls.length === 0, "guest is asked to log in and no RPC is sent");
-      const savedDraft = await store.readSubmissionDraft("form");
-      assert(savedDraft.source === project.source && savedDraft.projectId === project.id, "guest selection and Python source are preserved for login");
+      const form = document.querySelector("#submission-form");
+      const sendButton = document.querySelector("#submission-send");
+      const submitForm = () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      const rpcCount = () => fake.calls.filter((call) => call.name === "submit_game" || call.name === "resubmit_game").length;
+      const submitAndWait = async (label) => {
+        const before = rpcCount();
+        submitForm();
+        await waitFor(() => rpcCount() > before && !sendButton.disabled && sendButton.textContent === "Submit for review", label);
+      };
+      const setCover = (file) => {
+        const transfer = new DataTransfer(); if (file) transfer.items.add(file);
+        const input = document.querySelector("#submission-cover"); input.files = transfer.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      const confirmMessages = [], confirmOriginal = window.confirm;
+      window.confirm = (text) => { confirmMessages.push(text); return true; };
+      try {
+        select.value = guestProject.id;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        document.querySelector("#submission-description").value = "A game about exploring.";
+        document.querySelector("#submission-controls").value = "Use arrow keys to move.";
+        submitForm();
+        await waitFor(() => document.querySelector("#submission-message").textContent.includes("Log in or create an account"), "guest login message after submit");
+        assert(!document.querySelector("#submission-auth-notice").hidden, "guest sees the login notice");
+        assert(fake.calls.length === 0, "guest is asked to log in and no RPC is sent");
+        const savedDraft = await store.readSubmissionDraft("form");
+        assert(savedDraft.source === guestProject.source && savedDraft.projectId === guestProject.id, "guest selection and Python source are preserved for login");
 
-      fake.session = { user: { id: "account-1" } };
-      for (const callback of fake.listeners) callback("SIGNED_IN", fake.session);
-      await waitFor(() => select.value === "__saved_draft__", "guest project draft restored under account");
-      document.querySelector("#submission-form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-      await waitFor(() => document.querySelector("#submission-message").textContent.includes("submitted"), "submission success");
-      const submitCall = fake.calls.find((call) => call.name === "submit_game");
-      assert(submitCall.args.p_title === "Browser Submit Game" && submitCall.args.p_source_code === project.source && submitCall.args.p_controls === "Use arrow keys to move." && submitCall.args.p_cover_image_path === null, "submission sends the selected saved source and optional empty cover with exact RPC arguments");
-      assert(fake.lastFilter[0] === "game_submissions" && fake.lastFilter[1] === "user_id" && fake.lastFilter[2] === "account-1", "submission list is scoped to the signed-in user");
-      const card = document.querySelector(".submission-card");
-      assert(card?.textContent.includes("Waiting for review") && card.textContent.includes("Browser Submit Game"), "submission list renders title and current status");
-      card.querySelector("button").click();
-      await waitFor(() => card.textContent.includes("Add a clear start button."), "review feedback");
-      assert(card.textContent.includes("Reviewer feedback"), "details show feedback from the feedback RPC");
-      assert(card.querySelector(".submission-edit-link")?.href.includes("editSubmission=submission-1"), "open submissions provide an Edit Submission route into Game Studio");
+        fake.session = { user: { id: "account-1" } };
+        for (const callback of fake.listeners) callback("SIGNED_IN", fake.session);
+        await waitFor(() => document.querySelector("#submission-source-note").textContent.includes("Select a project"), "guest-only project is not offered under the account");
+        assert(![...select.options].some((option) => option.value === guestProject.id) && [...select.options].some((option) => option.value === project.id), "account sees only its own saved projects");
+        assert(document.querySelector("#submission-source-note").textContent.includes("unavailable"), "unavailable guest project is explained");
 
-      const file = new File(["fake png bytes"], "cover.png", { type: "image/png" });
-      const transfer = new DataTransfer(); transfer.items.add(file);
-      const coverInput = document.querySelector("#submission-cover"); coverInput.files = transfer.files;
-      coverInput.dispatchEvent(new Event("change", { bubbles: true }));
-      assert(!document.querySelector("#submission-cover-preview").hidden, "optional cover image has an immediate preview");
-      document.querySelector("#submission-form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-      await waitFor(() => fake.uploadCalls.length === 1 && fake.calls.filter((call) => call.name === "submit_game").length === 2, "cover upload and second submission");
-      const uploaded = fake.uploadCalls[0];
-      const coverSubmission = fake.calls.filter((call) => call.name === "submit_game")[1];
-      assert(uploaded.bucket === "submission-covers" && uploaded.path.startsWith("account-1/") && uploaded.options.upsert === false, "cover uses a private bucket and generated owner-scoped object name");
-      assert(coverSubmission.args.p_cover_image_path === uploaded.path, "submission RPC stores the private storage object reference");
+        select.value = project.id;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        document.querySelector("#submission-description").value = "A game about exploring.";
+        document.querySelector("#submission-controls").value = "Use arrow keys to move.";
+        await waitFor(() => document.querySelector("#submission-source-note").textContent.includes("last saved version"), "saved-version note after selecting a project");
+        assert(document.querySelector("#submission-source-note").textContent.includes("last saved version") && document.querySelector("#submission-source-note").textContent.includes("unsaved editor changes are not included"), "form explains that only the last saved version is submitted");
+        await submitAndWait("first submission");
+        const submitCall = fake.calls.find((call) => call.name === "submit_game");
+        assert(submitCall.args.p_title === "Browser Submit Game" && submitCall.args.p_source_code === project.source && submitCall.args.p_controls === "Use arrow keys to move." && submitCall.args.p_cover_image_path === null && submitCall.args.p_project_id === project.id, "first submission calls submit_game with the saved source, project UUID, and no cover");
+        assert(fake.calls.filter((call) => call.name === "resubmit_game").length === 0 && confirmMessages.length === 0, "first submission neither resubmits nor asks for confirmation");
+        assert(fake.lastFilter[0] === "game_submissions" && fake.lastFilter[1] === "user_id" && fake.lastFilter[2] === "account-1", "submission list is scoped to the signed-in user");
+        const card = document.querySelector(".submission-card");
+        assert(card?.textContent.includes("Waiting for review") && card.textContent.includes("Browser Submit Game"), "submission list renders title and current status");
+        assert(!card.querySelector(".submission-edit-link") && card.textContent.includes("To resubmit, select the linked saved game"), "submitted snapshots are not directly editable and explain resubmission");
+        card.querySelector("button").click();
+        await waitFor(() => card.textContent.includes("Add a clear start button."), "review feedback");
+        assert(card.textContent.includes("Reviewer feedback"), "details show feedback from the feedback RPC");
 
-      const transferAgain = new DataTransfer(); transferAgain.items.add(file); coverInput.files = transferAgain.files;
-      coverInput.dispatchEvent(new Event("change", { bubbles: true }));
-      fake.nextSubmitError = "submission rejected for test";
-      document.querySelector("#submission-form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-      await waitFor(() => fake.removedPaths.length === 1, "failed submission cover cleanup");
-      assert(fake.removedPaths[0].startsWith("account-1/"), "failed submission removes its unreferenced private cover upload");
+        // Resubmission of the same project without a cover goes through resubmit_game and keeps the submission ID.
+        const beforeUpdatedAt = fake.submissions[0].updated_at;
+        await submitAndWait("project-linked resubmission");
+        const resubmit = fake.calls.find((call) => call.name === "resubmit_game");
+        assert(resubmit && resubmit.args.p_submission_id === "submission-1" && resubmit.args.p_project_id === project.id && resubmit.args.p_expected_updated_at === beforeUpdatedAt && resubmit.args.p_source_code === project.source, "second submit of the same project calls resubmit_game with the existing ID and expected timestamp");
+        assert(fake.calls.filter((call) => call.name === "submit_game").length === 1 && fake.submissions.length === 1, "resubmission never creates a duplicate submission");
+        assert(confirmMessages.length === 1 && /Resubmit the last saved version/.test(confirmMessages[0]), "resubmission asks for confirmation");
+        assert(resubmit.args.p_cover_image_path === null && resubmit.args.p_remove_cover === false, "resubmission without a cover omits cover changes");
 
-      fake.nextSubmitError = "You already have three open game submissions";
-      document.querySelector("#submission-form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-      await waitFor(() => document.querySelector("#submission-message").textContent.includes("3 games waiting"), "submission limit message");
-      assert(document.querySelector("#submission-message").textContent.includes("3 games waiting"), "submission limit is explained without exposing a database error");
-      await store.deleteProject(project.id, "guest");
+        // Replace: add a cover, then resubmit.
+        const file = new File(["fake png bytes"], "cover.png", { type: "image/png" });
+        setCover(file);
+        assert(!document.querySelector("#submission-cover-preview").hidden, "optional cover image has an immediate preview");
+        await submitAndWait("resubmission with a cover");
+        const uploaded = fake.uploadCalls[0];
+        const withCover = fake.calls.filter((call) => call.name === "resubmit_game")[1];
+        assert(uploaded.bucket === "submission-covers" && uploaded.path.startsWith("account-1/") && uploaded.options.upsert === false, "cover uses a private bucket and generated owner-scoped object name");
+        assert(withCover.args.p_cover_image_path === uploaded.path && withCover.args.p_remove_cover === false && fake.submissions[0].cover_image_path === uploaded.path, "resubmit_game stores the private storage object reference");
+
+        // Preserve: resubmitting without choosing a cover keeps the existing one and deletes nothing.
+        setCover(null);
+        const removedBeforePreserve = fake.removedPaths.length;
+        await submitAndWait("resubmission preserving the cover");
+        const preserved = fake.calls.filter((call) => call.name === "resubmit_game")[2];
+        assert(preserved.args.p_cover_image_path === null && preserved.args.p_remove_cover === false && fake.submissions[0].cover_image_path === uploaded.path && fake.removedPaths.length === removedBeforePreserve, "omitting a cover keeps the existing cover object");
+
+        // Replace again: the retired object is removed only after the RPC succeeds.
+        setCover(new File(["second cover"], "cover2.png", { type: "image/png" }));
+        await submitAndWait("resubmission replacing the cover");
+        const replaced = fake.calls.filter((call) => call.name === "resubmit_game")[3];
+        assert(fake.uploadCalls.length === 2 && replaced.args.p_cover_image_path === fake.uploadCalls[1].path && fake.submissions[0].cover_image_path === fake.uploadCalls[1].path, "replacement cover is uploaded and referenced");
+        assert(fake.removedPaths.includes(uploaded.path), "replaced cover object is removed after a successful resubmission");
+
+        // Remove: reload the linked cover, click remove, and resubmit.
+        setCover(null);
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        const removeButton = document.querySelector("#submission-cover-remove");
+        await waitFor(() => !removeButton.hidden, "existing cover can be removed");
+        removeButton.click();
+        await submitAndWait("resubmission removing the cover");
+        const removed = fake.calls.filter((call) => call.name === "resubmit_game")[4];
+        assert(removed.args.p_cover_image_path === null && removed.args.p_remove_cover === true && fake.submissions[0].cover_image_path === null, "cover removal sends p_remove_cover and clears the cover");
+        assert(fake.removedPaths.includes(fake.uploadCalls[1].path), "removed cover object is deleted after the successful resubmission");
+
+        // Failure cleanup: a new upload that is never referenced is removed.
+        setCover(file);
+        fake.nextSubmitError = "submission rejected for test";
+        const removedBeforeFailure = fake.removedPaths.length;
+        await submitAndWait("failed submission");
+        assert(fake.removedPaths.length === removedBeforeFailure + 1 && fake.removedPaths.at(-1).startsWith("account-1/") && fake.removedPaths.at(-1) === fake.uploadCalls.at(-1).path, "failed submission removes its unreferenced private cover upload");
+        assert(fake.submissions[0].cover_image_path === null, "failed submission leaves the stored snapshot untouched");
+
+        // Ambiguous failure: the server committed the new cover but the response was lost, so it must not be deleted.
+        setCover(new File(["ambiguous cover"], "ambiguous.png", { type: "image/png" }));
+        fake.failAfterCommit = true;
+        const removedBeforeAmbiguous = fake.removedPaths.length;
+        await submitAndWait("response lost after commit");
+        const committedPath = fake.uploadCalls.at(-1).path;
+        assert(fake.submissions[0].cover_image_path === committedPath, "the lost-response RPC did commit the new cover reference");
+        assert(fake.removedPaths.length === removedBeforeAmbiguous && !fake.removedPaths.includes(committedPath), "a cover referenced by the committed submission is not deleted when the response is lost");
+
+        // Inconclusive check: if the reference check itself fails, keep the upload rather than risk a dangling reference.
+        setCover(new File(["unverifiable cover"], "unverifiable.png", { type: "image/png" }));
+        fake.nextSubmitError = "submission rejected for test";
+        fake.breakLookupAfterRpc = true;
+        await submitAndWait("failed submission with failed reference check");
+        assert(fake.removedPaths.length === removedBeforeAmbiguous && !fake.removedPaths.includes(fake.uploadCalls.at(-1).path), "an upload is kept when the reference check fails");
+
+        // Accurate error copy for the RPC and form rejections (no generic fallback).
+        const messageText = () => document.querySelector("#submission-message").textContent;
+        for (const [serverMessage, expected, label] of [
+          ["Approved submissions are finalized", /approved.*can't be resubmitted/, "finalized resubmission"],
+          ["This project’s submission is approved and finalized.", /approved.*can't be resubmitted/, "approved-and-finalized form check"],
+          ["Submission changed; refresh before resubmitting", /Reload the page and try again/, "stale-version conflict"],
+          ["Cover image is unavailable or does not belong to this account", /cover image couldn't be used/, "unavailable cover"],
+          ["Submission is not linked to this project or is unavailable", /isn't linked to the selected saved game/, "unlinked submission"],
+        ]) {
+          fake.nextSubmitError = serverMessage;
+          await submitAndWait(label);
+          assert(expected.test(messageText()) && !messageText().includes("couldn’t submit this game"), `${label} shows an accurate message instead of the generic one`);
+        }
+        fake.nextSubmitError = "something unexpected happened";
+        await submitAndWait("unknown error");
+        assert(messageText().includes("couldn’t submit this game right now"), "unknown errors keep the generic fallback");
+
+        setCover(null);
+        fake.nextSubmitError = "You already have three open game submissions";
+        await submitAndWait("submission limit error");
+        assert(document.querySelector("#submission-message").textContent.includes("3 games waiting"), "submission limit is explained without exposing a database error");
+
+        // A failed lookup of the linked submission is reported, not silently treated as a first submission.
+        fake.breakNextLookup = true;
+        window.dispatchEvent(new CustomEvent("copper-submit-saved-game", { detail: { projectId: project.id } }));
+        await waitFor(() => /check whether this game was already submitted/.test(messageText()), "linked-submission lookup failure message");
+        assert(document.querySelector("#submission-message").classList.contains("is-error"), "lookup failure is shown as an error");
+        assert(fake.unscopedLookups.length === 0 && fake.scopedLookups > 0, "every linked-submission lookup is scoped to the signed-in user");
+      } finally {
+        window.confirm = confirmOriginal;
+      }
+      await store.deleteProject(project.id, "account-1");
+      await store.deleteProject(guestProject.id, "guest");
       await store.clearSubmissionDraft("form");
       output.textContent = results.join("\n");
       document.title = "PASS submission flow browser checks";

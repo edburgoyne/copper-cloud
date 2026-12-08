@@ -1,6 +1,7 @@
 """Run the database suite against the local Supabase stack only."""
 
 import os
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -21,7 +22,7 @@ def main():
     os.environ["SUPABASE_TEST_ANON_KEY"] = values["ANON_KEY"]
     os.environ["SUPABASE_TEST_DATABASE_URL"] = values["DB_URL"]
 
-    suite = unittest.defaultTestLoader.discover("supabase/tests", pattern="test_db.py")
+    suite = unittest.defaultTestLoader.discover(str(Path(__file__).resolve().parents[1] / "supabase" / "tests"), pattern="test_db.py")
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     return 0 if result.wasSuccessful() else 1
 

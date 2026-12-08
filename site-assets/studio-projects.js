@@ -1,6 +1,4 @@
 import * as auth from "./auth.js";
-import { supabase } from "./supabase-client.js";
-
 
 const code = document.querySelector("#code");
 const saveButton = document.querySelector("#save-project");
@@ -10,30 +8,14 @@ const notice = document.querySelector("#project-notice");
 const sourceStatus = document.querySelector("#source-status");
 const importInput = document.querySelector("#import-file");
 const restoreButton = document.querySelector("#restore-draft");
-const submissionPanel = document.querySelector("#submission-edit-panel");
-const submissionTitle = document.querySelector("#submission-edit-title-input");
-const submissionDescription = document.querySelector("#submission-edit-description");
-const submissionControls = document.querySelector("#submission-edit-controls");
-const submissionCoverInput = document.querySelector("#submission-edit-cover");
-const submissionCoverPreview = document.querySelector("#submission-edit-cover-preview");
-const submissionCoverRemove = document.querySelector("#submission-edit-cover-remove");
-const submissionUpdateButton = document.querySelector("#update-submission");
-const submissionEditState = document.querySelector("#submission-edit-state");
-const submissionEditMessage = document.querySelector("#submission-edit-message");
 const MAX_SOURCE_BYTES = 5 * 1024 * 1024;
 let projects;
 let ownerId = "guest";
 let activeProject = null;
 let edited = false;
 let saveVersion = 0;
-let saveTimer = null;
 let recoveryTimer = null;
 let saveChain = Promise.resolve();
-let activeSubmission = null;
-let selectedSubmissionCover = null;
-let removeSubmissionCover = false;
-let submissionCoverPreviewUrl = null;
-let submissionCoverRenderVersion = 0;
 
 function showNotice(text, error = false) {
   notice.textContent = text;
@@ -45,47 +27,13 @@ function showSaveState(text, error = false) {
   saveState.classList.toggle("is-error", error);
 }
 
-function showSubmissionCover(file, path = "") {
-  const version = ++submissionCoverRenderVersion;
-  if (submissionCoverPreviewUrl) URL.revokeObjectURL(submissionCoverPreviewUrl);
-  submissionCoverPreviewUrl = null;
-  submissionCoverPreview.hidden = true;
-  submissionCoverPreview.removeAttribute("src");
-  if (file) {
-    submissionCoverPreviewUrl = URL.createObjectURL(file);
-    submissionCoverPreview.src = submissionCoverPreviewUrl;
-    submissionCoverPreview.alt = "Preview of the replacement submission cover";
-    submissionCoverPreview.hidden = false;
-    submissionCoverRemove.hidden = false;
-    return;
-  }
-  if (path) {
-    void signedCoverUrl(supabase, path).then((url) => {
-      if (version !== submissionCoverRenderVersion) return;
-      if (url) {
-        submissionCoverPreview.src = url;
-        submissionCoverPreview.alt = "Current submission cover image";
-        submissionCoverPreview.hidden = false;
-      }
-    }).catch(() => { if (version === submissionCoverRenderVersion) submissionEditMessage.textContent = "The existing private cover image could not be loaded."; });
-    submissionCoverRemove.hidden = false;
-    return;
-  }
-  submissionCoverRemove.hidden = true;
-}
-
 function validateSource(source) {
   if (new TextEncoder().encode(source).byteLength > MAX_SOURCE_BYTES) throw new Error("This game is larger than the 5 MiB source limit.");
 }
 
-function scheduleAutosave() {
-  const version = ++saveVersion;
+function markEditedAndQueueRecovery() {
+  ++saveVersion;
   edited = true;
-  if (activeSubmission) {
-    showSaveState("Submission draft saved in this browser…");
-    queueSubmissionDraft();
-    return;
-  }
   clearTimeout(recoveryTimer);
   recoveryTimer = setTimeout(() => { void projects.writeRecovery(code.value, ownerId); }, 250);
   if (!activeProject) {
@@ -95,27 +43,8 @@ function scheduleAutosave() {
   showSaveState("Unsaved changes · save game to keep them");
 }
 
-function queueSubmissionDraft() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { void saveSubmissionDraft(); }, 350);
-}
-
-async function saveSubmissionDraft() {
-  if (!activeSubmission) return;
-  const saved = await projects.writeSubmissionDraft(activeSubmission.id, {
-    source: code.value,
-    title: submissionTitle.value,
-    description: submissionDescription.value,
-    controls: submissionControls.value,
-    cover: selectedSubmissionCover,
-    removeCover: removeSubmissionCover,
-    originalUpdatedAt: activeSubmission.updated_at,
-  });
-  showSaveState(saved ? "Unsaved submission changes are saved in this browser." : "Could not save the submission draft. Keep this page open and export your code.", !saved);
-}
-
 async function saveProject() {
-  if (activeSubmission || saveButton.disabled) return;
+  if (saveButton.disabled) return;
   saveButton.disabled = true;
   saveButton.textContent = "Saving…";
   try {
@@ -165,7 +94,7 @@ function exportSource() {
   const href = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = href;
-  anchor.download = safeFilename(activeSubmission?.title || activeProject?.title || "game");
+  anchor.download = safeFilename(activeProject?.title || "game");
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(href), 0);
 }
@@ -176,7 +105,7 @@ async function importSource() {
   try {
     if (!file.name.toLowerCase().endsWith(".py")) throw new Error("Choose a file ending in .py.");
     if (file.size > MAX_SOURCE_BYTES) throw new Error("Python files must be 5 MiB or smaller.");
-    if ((activeProject || activeSubmission) && !window.confirm(activeSubmission ? "Replace the submitted copy’s code with this file? Your local saved game will remain unchanged." : "Replace the code in this saved game with the imported file?")) return;
+    if (activeProject && !window.confirm("Replace the code in this saved game with the imported file?")) return;
     let source;
     try { source = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()); }
     catch { throw new Error("This file is not valid UTF-8 Python source."); }
@@ -184,7 +113,7 @@ async function importSource() {
     code.value = source;
     code.dispatchEvent(new Event("input", { bubbles: true }));
     sourceStatus.textContent = `Imported ${file.name}. The code has not been run.`;
-    showNotice(activeSubmission ? "Imported source into the submitted copy. Choose Update Submission when you’re ready to send it." : "Imported source. Save it to update the saved game.");
+    showNotice("Imported source. Save it to update the saved game.");
   } catch (error) {
     showNotice(error.message || "Could not import that file.", true);
   } finally {
@@ -243,28 +172,26 @@ async function initializeProjects() {
   code.addEventListener("input", () => {
     try { validateSource(code.value); }
     catch (error) { showSaveState(error.message, true); return; }
-    scheduleAutosave();
+    markEditedAndQueueRecovery();
   });
   document.addEventListener("studio-ready", () => {
     saveButton.disabled = false;
-    if (!edited) showSaveState(activeSubmission ? "Submitted copy loaded" : activeProject ? "Saved" : "Draft · save game to keep it");
+    if (!edited) showSaveState(activeProject ? "Saved" : "Draft · save game to keep it");
   }, { once: true });
   try {
     auth.onAuthStateChange(async (_event, session) => {
       const nextOwner = session?.user?.id || "guest";
       if (nextOwner !== ownerId) {
-        if (activeSubmission) await saveSubmissionDraft();
-        else await projects.writeRecovery(code.value, ownerId);
+        await projects.writeRecovery(code.value, ownerId);
         location.reload();
       }
     });
   } catch { /* Local projects work when sign-in is unavailable. */ }
   addEventListener("pagehide", () => {
-    if (activeSubmission) void saveSubmissionDraft();
-    else if (edited) void projects.writeRecovery(code.value, ownerId);
+    if (edited) void projects.writeRecovery(code.value, ownerId);
   });
   addEventListener("beforeunload", (event) => {
-    if (!activeSubmission && edited) { event.preventDefault(); event.returnValue = ""; }
+    if (edited) { event.preventDefault(); event.returnValue = ""; }
   });
   if (document.querySelector("#status")?.dataset.phase === "ready") document.dispatchEvent(new Event("studio-ready"));
 }

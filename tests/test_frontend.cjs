@@ -250,5 +250,32 @@ test("submission frontend uses the existing authenticated RPCs and preserves the
   assert.match(submissionMigration, /GREATEST\(clock_timestamp\(\), OLD\.updated_at \+ interval '1 microsecond'\)/);
   assert.match(submissionMigration, /INSERT INTO public\.submission_events\(submission_id,actor_id,event_type,details\)\s*VALUES \(p_submission_id,v_user_id,'resubmitted'/);
   assert.doesNotMatch(submissionMigration, /SET status = 'under_review'/);
+  assert.match(submissionApi, /\.eq\("user_id", userId\)\.eq\("source_project_id", projectId\)/);
+  assert.equal((submissionUi.match(/\.eq\("user_id", session\.user\.id\)\.eq\("source_project_id"/g) || []).length, 3, "openForm, handleSubmit and the project-select handler scope their lookups to the user");
+  assert.doesNotMatch(submissionUi.replace(/\.eq\("user_id", session\.user\.id\)\.eq\("source_project_id"/g, ""), /\.eq\("source_project_id"/);
+  assert.match(submissionApi, /await coverIsReferenced\(client, userId, projectId, path\) === false/);
+  assert.match(submissionUi, /friendlyLookupError\(error\), true/);
   assert.match(submissionMigration, /status = ANY \(ARRAY\['submitted'::text, 'changes_requested'::text, 'approved'::text, 'rejected'::text\]\)/);
+});
+
+test("submission errors map to accurate plain messages and keep a generic fallback", async () => {
+  Object.defineProperty(globalThis, "navigator", { value: { onLine: true }, configurable: true });
+  const { friendlySubmissionError, friendlyLookupError } = await import(path.join(__dirname, "../site-assets/submissions.js"));
+  const text = (message) => friendlySubmissionError(new Error(message));
+  // Texts below are the RAISE EXCEPTION messages in the migration (or the form's own thrown errors).
+  for (const message of ["Approved submissions are finalized", "This project’s submission is approved and finalized."]) {
+    assert.match(submissionMigration + submissionUi, new RegExp(message.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    assert.equal(text(message), "This game is approved, so it can't be resubmitted.");
+  }
+  assert.match(submissionMigration, /Submission changed; refresh before resubmitting/);
+  assert.match(text("Submission changed; refresh before resubmitting"), /Reload the page and try again/);
+  assert.match(submissionMigration, /Cover image is unavailable or does not belong to this account/);
+  assert.match(text("Cover image is unavailable or does not belong to this account"), /cover image couldn't be used/);
+  assert.match(text("The cover image is unavailable or does not belong to this account"), /cover image couldn't be used/);
+  assert.match(text("That saved project is no longer available. Choose it again from My Games."), /saved game is no longer available/);
+  assert.match(text("Submission is not linked to this project or is unavailable"), /isn't linked to the selected saved game/);
+  assert.match(text("You already have three open game submissions"), /3 games waiting for review/);
+  assert.match(text("something unexpected happened"), /couldn’t submit this game right now/);
+  assert.match(friendlyLookupError(new Error("lookup failed")), /check whether this game was already submitted/);
+  assert.doesNotMatch(friendlyLookupError(new Error("lookup failed")), /couldn’t submit/);
 });

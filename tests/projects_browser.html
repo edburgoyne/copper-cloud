@@ -48,6 +48,13 @@
       node.dispatchEvent(new win.Event("input", { bubbles: true }));
     }
 
+    async function clickSave(label) {
+      const doc = frame.contentDocument;
+      await waitFor(() => !doc.querySelector("#save-project")?.disabled, "Save control ready");
+      doc.querySelector("#save-project").click();
+      await waitFor(() => doc.querySelector("#save-state")?.textContent === "Saved", label);
+    }
+
     async function saveAs(title, source) {
       const win = frame.contentWindow;
       await waitFor(() => !frame.contentDocument.querySelector("#save-project")?.disabled, "Save control ready");
@@ -74,11 +81,15 @@
       const firstId = await saveAs("First Browser Game", firstSource);
       let first = await store.getProject(firstId);
       assert(first?.source === firstSource && first.id === firstId && first.createdAt && first.updatedAt, "save creates an independent IndexedDB project");
-      const autosavedSource = "print('browser-autosaved')\n";
-      changeCode(autosavedSource);
-      await waitFor(() => frame.contentDocument.querySelector("#save-state")?.textContent === "Saved", "debounced source autosave");
+      const savedEditSource = "print('browser-edited-then-saved')\n";
+      changeCode(savedEditSource);
+      assert(frame.contentDocument.querySelector("#save-state").textContent === "Unsaved changes · save game to keep them", "editing a saved game shows the unsaved-changes state");
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      assert((await store.getProject(firstId)).source === firstSource, "edits are not persisted to the project until Save game is clicked");
+      await clickSave("explicit save of edited source");
+      assert((await store.getProject(firstId)).source === savedEditSource, "Save game persists the edited source");
       await navigate(`game-studio.html?project=${encodeURIComponent(firstId)}`);
-      await waitFor(() => editor()?.value === autosavedSource, "reopen saved source");
+      await waitFor(() => editor()?.value === savedEditSource, "reopen saved source");
       assert(frame.contentDocument.querySelector("#project-title").textContent === "First Browser Game", "stable project ID restores the project name after navigation");
 
       await navigate("my-games.html");
@@ -97,7 +108,7 @@
       assert(frame.contentDocument.querySelector(".project-thumbnail img")?.src.startsWith("blob:"), "uploaded card photo displays on its game card");
       frame.contentDocument.querySelector(".project-card a").click();
       await waitFor(() => frame.contentDocument.querySelector("#project-title")?.textContent === "First Browser Game", "project card opens saved game");
-      assert(editor().value === autosavedSource, "project card opens the matching code");
+      assert(editor().value === savedEditSource, "project card opens the matching code");
       const menuToggle = frame.contentDocument.querySelector(".menu-toggle");
       menuToggle.click();
       assert(menuToggle.getAttribute("aria-expanded") === "true", "navigation menu opens by button");
@@ -144,7 +155,9 @@
       await waitFor(() => frame.contentDocument.querySelector("#console")?.textContent.includes("ACTUAL_BROWSER_RUNTIME"), "restart real Python runtime", 90000);
       frame.contentDocument.querySelector("#stop").click();
       await waitFor(() => frame.contentDocument.querySelector("#status")?.dataset.phase === "stopped", "stop real Python runtime");
-      await waitFor(() => frame.contentDocument.querySelector("#save-state")?.textContent === "Saved", "autosave after run");
+      assert(frame.contentDocument.querySelector("#save-state").textContent === "Unsaved changes · save game to keep them", "running code does not save it");
+      await clickSave("explicit save after run");
+      assert((await store.getProject(firstId)).source === runtimeSource, "Save game after Run persists the edited source");
       results.push("PASS real Python runs, restarts, and stops inside the opaque-origin sandbox");
       const errorSource = "raise ValueError('BROWSER_COPY_ERROR')\n";
       changeCode(errorSource);
@@ -153,7 +166,8 @@
       frame.contentDocument.querySelector("#copy-error").click();
       await waitFor(() => frame.contentDocument.querySelector("#error-copy-status")?.textContent === "Copied.", "copy error button");
       assert(frame.contentWindow.__copiedText.includes("BROWSER_COPY_ERROR"), "Copy error copies the traceback details");
-      await waitFor(() => frame.contentDocument.querySelector("#save-state")?.textContent === "Saved", "autosave after Python error");
+      await clickSave("explicit save after Python error");
+      assert((await store.getProject(firstId)).source === errorSource, "Save game after a Python error persists the edited source");
 
       const secondSource = "print('browser-second')\n";
       await navigate("game-studio.html?new=1");
@@ -164,9 +178,10 @@
       changeCode(unsavedSecond);
       await navigate(`game-studio.html?project=${encodeURIComponent(firstId)}`);
       await waitFor(() => editor()?.value === errorSource, "opening a different saved project");
-      await waitFor(async () => (await store.getProject(secondId))?.source === unsavedSecond || (await store.readRecovery())?.source === unsavedSecond, "preserve unsaved code while opening another project");
+      await waitFor(async () => (await store.readRecovery())?.source === unsavedSecond, "preserve unsaved code in the recovery draft while opening another project");
+      assert((await store.getProject(secondId)).source === secondSource, "unsaved edits never overwrite the saved project");
       assert((await store.getProject(firstId)).source === errorSource, "selected project stays unchanged when opening another project");
-      results.push("PASS unsaved code survives opening another project without overwriting it");
+      results.push("PASS unsaved code survives opening another project as a recovery draft without overwriting any saved project");
       await navigate("my-games.html");
       await waitFor(() => frame.contentDocument.querySelectorAll(".project-card").length === 2, "two project cards");
       frame.contentDocument.querySelector(".page-heading a.button-primary").click();
@@ -177,12 +192,13 @@
       await waitFor(() => frame.contentDocument.querySelectorAll(".project-card").length === 2, "My Games after Create New Game");
       const secondCard = [...frame.contentDocument.querySelectorAll(".project-card")].find((card) => card.querySelector("h3").textContent === "Second Browser Game");
       frame.contentWindow.prompt = () => "Renamed Browser Game";
-      secondCard.querySelectorAll("button")[1].click();
+      const cardButton = (card, label) => [...card.querySelectorAll("button")].find((button) => button.textContent.trim() === label);
+      cardButton(secondCard, "Rename").click();
       await waitFor(() => [...frame.contentDocument.querySelectorAll(".project-card h3")].some((h) => h.textContent === "Renamed Browser Game"), "project rename");
       assert((await store.getProject(secondId)).title === "Renamed Browser Game", "rename persists without changing ID");
       const renamedCard = [...frame.contentDocument.querySelectorAll(".project-card")].find((card) => card.querySelector("h3").textContent === "Renamed Browser Game");
       frame.contentWindow.confirm = () => true;
-      renamedCard.querySelectorAll("button")[2].click();
+      cardButton(renamedCard, "Delete").click();
       await waitFor(() => frame.contentDocument.querySelectorAll(".project-card").length === 1, "project delete");
       assert(!(await store.getProject(secondId)), "delete removes only the selected project");
 
@@ -248,6 +264,7 @@
       assert(editor().value !== recoverySource, "recovery does not silently replace the starter");
       frame.contentWindow.confirm = () => true;
       frame.contentDocument.querySelector("#restore-draft").click();
+      await waitFor(() => editor().value === recoverySource, "explicit recovery restores draft source");
       assert(editor().value === recoverySource, "explicit recovery restores draft source");
       await saveAs("Recovered Draft", recoverySource);
 
@@ -264,7 +281,7 @@
       frame.contentWindow.confirm = () => true;
       while (frame.contentDocument.querySelector(".project-card")) {
         const beforeDelete = frame.contentDocument.querySelectorAll(".project-card").length;
-        frame.contentDocument.querySelector(".project-card").querySelectorAll("button")[2].click();
+        [...frame.contentDocument.querySelector(".project-card").querySelectorAll("button")].find((button) => button.textContent.trim() === "Delete").click();
         await waitFor(() => frame.contentDocument.querySelectorAll(".project-card").length === beforeDelete - 1, "delete remaining project");
       }
       await waitFor(() => frame.contentDocument.querySelectorAll(".project-card").length === 0 && !frame.contentDocument.querySelector("#project-message").hidden, "empty My Games library");

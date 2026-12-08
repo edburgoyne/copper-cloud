@@ -114,7 +114,11 @@ CREATE OR REPLACE FUNCTION public.check_submission_limit()
 RETURNS trigger LANGUAGE plpgsql SET search_path TO '' AS $function$
 DECLARE open_count integer;
 BEGIN
-  IF TG_OP = 'INSERT' THEN
+  IF (TG_OP = 'INSERT' AND NEW.status IN ('submitted', 'changes_requested'))
+     OR (TG_OP = 'UPDATE'
+         AND OLD.status NOT IN ('submitted', 'changes_requested')
+         AND NEW.status IN ('submitted', 'changes_requested'))
+  THEN
     PERFORM 1 FROM public.profiles WHERE id = NEW.user_id FOR UPDATE;
     SELECT count(*) INTO open_count FROM public.game_submissions
       WHERE user_id = NEW.user_id AND status IN ('submitted', 'changes_requested');
@@ -123,6 +127,12 @@ BEGIN
   RETURN NEW;
 END;
 $function$;
+
+DROP TRIGGER IF EXISTS enforce_submission_limit ON public.game_submissions;
+CREATE TRIGGER enforce_submission_limit
+  BEFORE INSERT OR UPDATE OF status ON public.game_submissions
+  FOR EACH ROW
+  EXECUTE FUNCTION public.check_submission_limit();
 
 CREATE OR REPLACE FUNCTION public.review_submission(p_submission_id uuid, p_recommendation text, p_feedback text)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $function$
@@ -155,7 +165,7 @@ BEGIN
   IF NOT FOUND OR v_status NOT IN ('submitted','changes_requested') THEN RAISE EXCEPTION 'This submission already has a final decision'; END IF;
   UPDATE public.game_submissions SET status=CASE p_decision WHEN 'approve' THEN 'approved' ELSE 'rejected' END WHERE id=p_submission_id;
   INSERT INTO public.submission_events(submission_id,actor_id,event_type,details)
-  VALUES(p_submission_id,v_user_id,p_decision,jsonb_build_object('decision',p_decision,'feedback',trim(p_feedback),'reviewed_submission_updated_at',v_content_updated_at));
+  VALUES(p_submission_id,v_user_id,CASE p_decision WHEN 'approve' THEN 'approved' ELSE 'rejected' END,jsonb_build_object('decision',p_decision,'feedback',trim(p_feedback),'reviewed_submission_updated_at',v_content_updated_at));
 END;
 $function$;
 
@@ -260,6 +270,8 @@ DROP FUNCTION IF EXISTS public.submit_game(text, text, text, text);
 DROP FUNCTION IF EXISTS public.submit_game(text, text, text, text, text);
 DROP FUNCTION IF EXISTS public.edit_submission(uuid, text, text, text, text);
 DROP FUNCTION IF EXISTS public.edit_submission(uuid, text, text, text, text, text, boolean);
+-- Remove any earlier 8-argument resubmit_game so only the cover-aware signature remains.
+DROP FUNCTION IF EXISTS public.resubmit_game(uuid, uuid, timestamptz, text, text, text, text, text);
 
 CREATE OR REPLACE FUNCTION public.resubmit_game (
   p_submission_id uuid,
@@ -269,7 +281,8 @@ CREATE OR REPLACE FUNCTION public.resubmit_game (
   p_description text,
   p_controls text,
   p_source_code text,
-  p_cover_image_path text
+  p_cover_image_path text,
+  p_remove_cover boolean DEFAULT false
 )
 RETURNS timestamptz
 LANGUAGE plpgsql SECURITY DEFINER SET search_path TO ''
@@ -282,6 +295,10 @@ DECLARE
   v_updated_at timestamptz;
 BEGIN
   IF v_user_id IS NULL THEN RAISE EXCEPTION 'You must be logged in'; END IF;
+  IF p_cover_image_path IS NOT NULL AND COALESCE(p_remove_cover, false) THEN
+    RAISE EXCEPTION 'Choose either a replacement cover image or cover removal, not both';
+  END IF;
+  PERFORM 1 FROM public.profiles WHERE id = v_user_id FOR UPDATE;
   SELECT status, source_project_id, updated_at INTO v_status, v_project_id, v_updated_at_before
   FROM public.game_submissions
   WHERE id = p_submission_id AND user_id = v_user_id FOR UPDATE;
@@ -299,7 +316,13 @@ BEGIN
     OR EXISTS (SELECT 1 FROM public.game_submissions s WHERE s.cover_image_path=p_cover_image_path AND s.id<>p_submission_id)
   ) THEN RAISE EXCEPTION 'Cover image is unavailable or does not belong to this account'; END IF;
   UPDATE public.game_submissions SET title=p_title, description=p_description, controls=p_controls,
-    source_code=p_source_code, cover_image_path=p_cover_image_path, status='submitted',
+    source_code=p_source_code,
+    cover_image_path=CASE
+      WHEN p_cover_image_path IS NOT NULL THEN p_cover_image_path
+      WHEN COALESCE(p_remove_cover, false) THEN NULL
+      ELSE cover_image_path
+    END,
+    status='submitted',
     updated_at=GREATEST(clock_timestamp(), v_updated_at_before + interval '1 microsecond')
   WHERE id=p_submission_id RETURNING updated_at INTO v_updated_at;
   INSERT INTO public.submission_events(submission_id,actor_id,event_type,details)
@@ -308,7 +331,7 @@ BEGIN
   RETURN v_updated_at;
 END;
 $function$;
-REVOKE ALL ON FUNCTION public.resubmit_game(uuid, uuid, timestamptz, text, text, text, text, text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.resubmit_game(uuid, uuid, timestamptz, text, text, text, text, text) TO authenticated;
+REVOKE ALL ON FUNCTION public.resubmit_game(uuid, uuid, timestamptz, text, text, text, text, text, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.resubmit_game(uuid, uuid, timestamptz, text, text, text, text, text, boolean) TO authenticated;
 
 COMMIT;

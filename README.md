@@ -27,14 +27,14 @@ The website wrapper for each game is `play.html?game=<game-id>`. The compiled ga
 
 ## Set up
 
-Use Python 3.11 to match GitHub Actions. The workflow pins Pygbag 0.9.3.
+Use one Python 3.11 virtual environment (`.venv`) to match GitHub Actions. The workflow pins Pygbag 0.9.3; the same environment also holds the database test dependency from `requirements-db.txt` (psycopg). CI installs only Pygbag.
 
 **Windows PowerShell**
 
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install pygbag==0.9.3
+python -m pip install pygbag==0.9.3 -r requirements-db.txt
 ```
 
 **macOS or Linux**
@@ -42,7 +42,7 @@ python -m pip install pygbag==0.9.3
 ```sh
 python3.11 -m venv .venv
 source .venv/bin/activate
-python -m pip install pygbag==0.9.3
+python -m pip install pygbag==0.9.3 -r requirements-db.txt
 ```
 
 ## Validate, build, and preview
@@ -75,18 +75,17 @@ These integration tests run against the local Supabase stack only. They create d
 
 Prerequisites: Docker, Supabase CLI 3.2.0 or compatible, and Python 3.11+.
 
+Activate the `.venv` created in [Set up](#set-up) (it already includes `requirements-db.txt`), then run from the repository root:
+
 ```sh
-python3 -m venv .venv-db
-source .venv-db/bin/activate
-python -m pip install -r requirements-db.txt
-supabase start --exclude studio,mailpit,storage-api,realtime,edge-runtime,logflare,vector
+supabase start --exclude studio,mailpit,realtime,edge-runtime,logflare,vector
 supabase db reset --local
-python scripts/test_supabase_db.py
+python tests/test_supabase_db.py
 supabase db reset --local  # discard disposable test accounts and restore the baseline
 supabase stop
 ```
 
-The test runner reads the local API URL, anonymous key, and database URL from `supabase status` without printing them. Use `python scripts/test_supabase_db.py` to rerun the tests; reset first when you want a clean database. No service role key is used by the tests.
+The test runner reads the local API URL, anonymous key, and database URL from `supabase status` without printing them. Use `python tests/test_supabase_db.py` to rerun the tests; reset first when you want a clean database. No service role key is used by the tests.
 
 ## Game Studio preview security
 
