@@ -1,36 +1,6 @@
 {
   "stories": [
     {
-      "id": "REV-002",
-      "title": "Enforce reviewer permissions and submission lifecycle",
-      "status": "backlog",
-      "priority": "high",
-      "depends_on": [
-        "SUB-001",
-        "REV-001"
-      ],
-      "spec": "docs/stories/REV-002.md"
-    },
-    {
-      "id": "REV-003",
-      "title": "Show reviewer submissions as clickable game cards",
-      "status": "backlog",
-      "priority": "medium",
-      "depends_on": [
-        "REV-001",
-        "REV-002"
-      ],
-      "spec": "docs/stories/REV-003.md"
-    },
-    {
-      "id": "PRJ-001",
-      "title": "Cloud projects, automatic guest migration and deletion",
-      "status": "backlog",
-      "priority": "high",
-      "depends_on": [],
-      "spec": "docs/stories/PRJ-001.md"
-    },
-    {
       "id": "CRT-001",
       "title": "Consolidate Create, Game Studio, My Games and submissions",
       "status": "backlog",
@@ -52,14 +22,6 @@
       "spec": "docs/stories/CRT-002.md"
     },
     {
-      "id": "UI-001",
-      "title": "Consistent under-construction notice on every page",
-      "status": "backlog",
-      "priority": "high",
-      "depends_on": [],
-      "spec": "docs/stories/UI-001.md"
-    },
-    {
       "id": "GAME-001",
       "title": "Display developer credits on game cards and game pages",
       "status": "backlog",
@@ -74,14 +36,6 @@
       "priority": "medium",
       "depends_on": [],
       "spec": "docs/stories/GAME-002.md"
-    },
-    {
-      "id": "DOC-001",
-      "title": "Align README and VISION with implemented product",
-      "status": "backlog",
-      "priority": "medium",
-      "depends_on": [],
-      "spec": "docs/stories/DOC-001.md"
     },
     {
       "id": "UI-002",
