@@ -59,6 +59,13 @@ function renderProject(project, submissionsByProject, lookupFailed) {
   modified.className = "project-modified";
   const date = new Date(project.updatedAt);
   modified.textContent = `Last changed ${Number.isNaN(date.getTime()) ? "recently" : date.toLocaleString()}`;
+  body.append(title, modified);
+  if (project.coverUnavailable) {
+    const warning = document.createElement("p");
+    warning.className = "is-error";
+    warning.textContent = "Cover unavailable. Retry when connected before submitting this game.";
+    body.append(warning);
+  }
   const actions = document.createElement("div");
   actions.className = "project-card-actions";
 
@@ -71,7 +78,7 @@ function renderProject(project, submissionsByProject, lookupFailed) {
   actions.append(actionButton("Rename", async () => {
     const nextTitle = window.prompt("Choose a name for this game.", project.title);
     if (nextTitle === null || !nextTitle.trim()) return;
-    await projectStore.renameProject(project.id, nextTitle, ownerId);
+    await projectStore.renameProject(project.id, nextTitle, ownerId, project.updatedAt);
     await refresh();
   }));
   const photoLabel = document.createElement("label");
@@ -85,7 +92,7 @@ function renderProject(project, submissionsByProject, lookupFailed) {
     const [file] = photoInput.files || [];
     if (!file) return;
     try {
-      await projectStore.updateProjectCard(project.id, ownerId, { cover: file });
+      await projectStore.updateProjectCard(project.id, ownerId, { cover: file }, project.updatedAt);
       await refresh();
     } catch (error) { showMessage(error.message, true); }
     finally { photoInput.value = ""; }
@@ -94,7 +101,7 @@ function renderProject(project, submissionsByProject, lookupFailed) {
   actions.append(photoLabel);
   actions.append(actionButton("Delete", async () => {
     if (!window.confirm(`Delete “${project.title}”? This cannot be undone.`)) return;
-    await projectStore.deleteProject(project.id, ownerId);
+    await projectStore.deleteProject(project.id, ownerId, project.updatedAt);
     await refresh();
   }));
   const submission = submissionsByProject.get(project.id);
@@ -102,10 +109,10 @@ function renderProject(project, submissionsByProject, lookupFailed) {
   const submitButton = actionButton(submissionAction.projectLabel, () => {
     window.dispatchEvent(new CustomEvent("copper-submit-saved-game", { detail: { projectId: project.id } }));
   });
-  submitButton.disabled = submissionAction.disabled;
+  submitButton.disabled = submissionAction.disabled || Boolean(project.coverUnavailable);
   actions.append(submitButton);
 
-  body.append(title, modified, actions);
+  body.append(actions);
   card.append(art, body);
   return card;
 }
@@ -149,8 +156,8 @@ async function refresh() {
     if (lookupFailed) showMessage(`${friendlyLookupError(submissionResult.reason)} Submitting is disabled until the status check succeeds.`, true);
   } catch (error) {
     if (generation !== refreshGeneration) return;
-    count.textContent = "Your local projects could not be loaded";
-    showMessage(`${error.message} You can still create a game in Game Studio and export its source.`, true);
+    count.textContent = "Your projects could not be loaded";
+    showMessage(`${error.message} Your saved games have not been removed. Retry when connected.`, true);
   }
 }
 
@@ -160,7 +167,7 @@ async function initialize() {
     if (error) throw error;
     ownerId = data.session?.user?.id || "guest";
     scope.textContent = data.session
-      ? "These games are saved in this browser under your signed-in account. Account sync is not available yet."
+      ? "Your games are saved to your account and available across devices."
       : "Your projects are saved in this browser. Browser data can be cleared, and projects do not move between devices, so export the games you want to keep.";
     await refresh();
   } catch {
@@ -172,7 +179,7 @@ async function initialize() {
     auth.onAuthStateChange((_event, session) => {
       ownerId = session?.user?.id || "guest";
       scope.textContent = session?.user
-        ? "These games are saved in this browser under your signed-in account. Account sync is not available yet."
+        ? "Your games are saved to your account and available across devices."
         : "Your projects are saved in this browser. Browser data can be cleared, and projects do not move between devices, so export the games you want to keep.";
       void refresh();
     });

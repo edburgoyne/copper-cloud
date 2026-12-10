@@ -3,7 +3,7 @@
     {
       "id": "SUB-001",
       "title": "Restore production submission schema and user submission workflows",
-      "status": "testing",
+      "status": "complete",
       "priority": "critical",
       "depends_on": [],
       "spec": "docs/stories/SUB-001.md"
@@ -11,7 +11,7 @@
     {
       "id": "REV-001",
       "title": "Restore reviewer queue loading",
-      "status": "testing",
+      "status": "complete",
       "priority": "critical",
       "depends_on": [
         "SUB-001"
@@ -21,7 +21,7 @@
     {
       "id": "REV-002",
       "title": "Enforce reviewer permissions and submission lifecycle",
-      "status": "testing",
+      "status": "complete",
       "priority": "high",
       "depends_on": [
         "SUB-001",
@@ -32,7 +32,7 @@
     {
       "id": "REV-003",
       "title": "Show reviewer submissions as clickable game cards",
-      "status": "testing",
+      "status": "complete",
       "priority": "medium",
       "depends_on": [
         "REV-001",
@@ -43,7 +43,7 @@
     {
       "id": "PRJ-001",
       "title": "Cloud projects, automatic guest migration and deletion",
-      "status": "ready",
+      "status": "testing",
       "priority": "high",
       "depends_on": [],
       "spec": "docs/stories/PRJ-001.md"
@@ -67,7 +67,7 @@
     {
       "id": "REV-004",
       "title": "Track approved and implemented submissions for Super Admin",
-      "status": "testing",
+      "status": "complete",
       "priority": "medium",
       "depends_on": [
         "REV-003"

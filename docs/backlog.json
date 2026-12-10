@@ -1,6 +1,22 @@
 {
   "stories": [
     {
+      "id": "SUB-002",
+      "title": "Require a change before resubmitting a game",
+      "status": "backlog",
+      "priority": "medium",
+      "depends_on": ["SUB-001"],
+      "spec": "docs/stories/SUB-002.md"
+    },
+    {
+      "id": "REV-005",
+      "title": "Manual Admin submission review QA",
+      "status": "backlog",
+      "priority": "low",
+      "depends_on": ["REV-002", "REV-003"],
+      "spec": "docs/stories/REV-005.md"
+    },
+    {
       "id": "CRT-001",
       "title": "Consolidate Create, Game Studio, My Games and submissions",
       "status": "backlog",

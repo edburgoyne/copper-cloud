@@ -36,7 +36,7 @@
       <div class="section-heading"><div><p class="eyebrow">YOUR WORKSHOP</p><h2 id="projects-title">Saved Games<span class="heading-dot">.</span></h2><p id="project-count" class="section-intro" role="status">Loading your games…</p></div></div>
       <p id="project-message" class="empty-state" role="status" hidden></p>
       <div id="project-grid" class="project-grid" aria-live="polite"></div>
-      <p class="project-storage-note">Saved games are stored in this browser for now. Export important projects as <code>.py</code> files for a backup.</p>
+      <p class="project-storage-note">Guest games stay in this browser. Sign in to save games to your account. Export important projects as <code>.py</code> files for a backup.</p>
       <button id="open-submit-form" class="button button-secondary" type="button">Submit a saved game</button>
     </section>
     <section id="submission-form-section" class="project-library" aria-labelledby="submission-form-title" hidden>
@@ -58,10 +58,8 @@
         <label for="submission-controls">Controls</label>
         <textarea id="submission-controls" name="controls" rows="3" maxlength="1000" required aria-describedby="submission-controls-help"></textarea>
         <p id="submission-controls-help" class="field-help">Explain the keys or mouse actions players use (up to 1,000 characters).</p>
-        <label for="submission-cover">Cover image <span class="field-help">Optional · PNG, JPEG, or WebP, up to 3 MiB</span></label>
-        <input id="submission-cover" name="cover" type="file" accept="image/png,image/jpeg,image/webp">
-        <img id="submission-cover-preview" class="submission-cover-preview" alt="Selected cover image preview" hidden>
-        <button id="submission-cover-remove" class="button button-secondary button-small" type="button" hidden>Remove cover image</button>
+        <p class="field-help">The cover image saved with this game will carry over to the submission.</p>
+        <img id="submission-cover-preview" class="submission-cover-preview" alt="Saved game cover image" hidden>
         <button id="submission-send" class="button button-primary" type="submit">Submit for review</button>
         <p id="submission-message" class="submission-message" role="status" aria-live="polite"></p>
       </form>

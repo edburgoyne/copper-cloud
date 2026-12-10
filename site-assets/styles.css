@@ -149,3 +149,4 @@ html:not(.js) .menu-toggle { display: none; }
 #submission-form-section[hidden],.submission-edit-panel[hidden],.submission-cover-preview[hidden]{display:none}
 .site-construction-notice{width:min(100% - 32px,1160px);margin:20px auto 0;padding:10px 14px;border-top:1px solid var(--border);color:var(--muted);font-size:12px;text-align:center}
 body>.site-construction-notice{margin:32px auto 24px}
+.submission-resubmit-instructions{margin-top:22px!important;padding:14px 16px;border:1px solid #876449;border-radius:4px;background:#302923;color:var(--text)!important;font-weight:700}

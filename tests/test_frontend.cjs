@@ -226,10 +226,13 @@ test("submission frontend uses the existing authenticated RPCs and preserves the
   assert.match(submissionApi, /p_submission_id: existing\.id/);
   assert.match(submissionApi, /\.eq\("user_id", userId\)/);
   assert.match(submissionApi, /client\.rpc\("get_submission_feedback"/);
-  assert.match(submissionUi, /writeSubmissionDraft\(DRAFT_ID/);
+  assert.match(submissionUi, /writeSubmissionDraft\(currentDraftId/);
+  assert.match(submissionUi, /draftId\(ownerId\)/);
   assert.match(submissionUi, /auth\.safeReturnUrl|auth\.getSession\(\)/);
   assert.match(submissionUi, /changes_requested:[\s\S]*approved:[\s\S]*rejected:/);
-  assert.match(submissionPage, /id="submission-cover"/);
+  assert.match(submissionPage, /id="submission-cover-preview"/);
+  assert.match(submissionUi, /savedProject\.cover instanceof Blob/);
+  assert.doesNotMatch(submissionPage, /id="submission-cover"/);
   assert.doesNotMatch(submissionUi, /Edit Submission|editSubmission=/);
   assert.doesNotMatch(submissionApi, /client\.rpc\("edit_submission"/);
   assert.match(projectStore, /MAX_SOURCE_BYTES = 5 \* 1024 \* 1024/);
@@ -241,8 +244,8 @@ test("submission frontend uses the existing authenticated RPCs and preserves the
   assert.match(reviewerUi, /p_decision: decision/);
   assert.match(submissionApi, /MAX_SOURCE_BYTES = 5 \* 1024 \* 1024/);
   assert.match(submissionApi, /MAX_COVER_BYTES = 3 \* 1024 \* 1024/);
-  assert.match(submissionPage, /accept="image\/png,image\/jpeg,image\/webp"/);
-  assert.match(submissionUi, /legacy submission with no linked saved project/i);
+  assert.match(submissionPage, /The cover image saved with this game will carry over to the submission/);
+  assert.match(submissionUi, /legacy submission with no linked saved game/i);
   assert.match(submissionMigration, /ADD COLUMN source_project_id uuid/);
   assert.match(submissionMigration, /CREATE OR REPLACE FUNCTION public\.resubmit_game/);
   assert.match(submissionMigration, /FOR UPDATE/);

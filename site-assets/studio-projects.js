@@ -66,8 +66,8 @@ async function saveProject() {
     } else {
       const version = saveVersion;
       await saveChain;
-      await projects.updateProject(activeProject.id, code.value, ownerId);
-      if (version !== saveVersion) await projects.updateProject(activeProject.id, code.value, ownerId);
+      activeProject = await projects.updateProject(activeProject.id, code.value, ownerId, activeProject.updatedAt);
+      if (version !== saveVersion) activeProject = await projects.updateProject(activeProject.id, code.value, ownerId, activeProject.updatedAt);
     }
     edited = false;
     await projects.clearRecovery(ownerId);
@@ -153,7 +153,7 @@ async function initializeProjects() {
         titleNode.textContent = project.title;
         saveState.textContent = "Saved";
       } else {
-        showNotice("That saved game could not be found in this browser or under this account. Your starter code is still available.", true);
+        showNotice("That saved game could not be found under this account. Your starter code is still available.", true);
       }
     }
   }

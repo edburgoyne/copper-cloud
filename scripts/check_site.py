@@ -26,7 +26,7 @@ def check_site(root=ROOT):
     for filename in (
         "styles.css", "site.js", "logo.svg", "favicon.svg", "game-placeholder.svg",
         "game-studio-sample.py", "game-studio-preview.svg", "supabase-config.js",
-        "supabase-client.js", "auth.js", "auth-ui.js", "project-store.js", "my-games.js", "studio-projects.js", "submissions.js", "submission-ui.js", "review-submissions.js",
+        "supabase-client.js", "auth.js", "auth-ui.js", "project-store.js", "cloud-projects.js", "my-games.js", "studio-projects.js", "submissions.js", "submission-ui.js", "review-submissions.js",
     ):
         if not (site / "site-assets" / filename).is_file():
             raise ValueError(f"Assembled site asset is missing: {filename}")
@@ -95,13 +95,18 @@ def check_site(root=ROOT):
         raise ValueError("Game Studio must expose its editable project editor.")
 
     my_games_page = (site / "my-games.html").read_text(encoding="utf-8")
-    for marker in ('id="submission-form"', 'id="submission-project"', 'id="submission-title"', 'id="submission-description"', 'id="submission-controls"', 'id="submission-cover"', 'id="submissions-grid"', 'site-assets/submission-ui.js'):
+    for marker in ('id="submission-form"', 'id="submission-project"', 'id="submission-title"', 'id="submission-description"', 'id="submission-controls"', 'id="submission-cover-preview"', 'The cover image saved with this game will carry over to the submission.', 'id="submissions-grid"', 'site-assets/submission-ui.js'):
         if marker not in my_games_page:
             raise ValueError(f"My Games submission flow is missing required markup ({marker}).")
     submission_script = (site / "site-assets" / "submissions.js").read_text(encoding="utf-8")
     for marker in ('"submit_game"', '"resubmit_game"', "p_project_id:", "p_cover_image_path:", "p_source_code:", "p_remove_cover:", "p_expected_updated_at:"):
         if marker not in submission_script:
             raise ValueError(f"My Games submission flow must use the project-linked submission RPC contract ({marker}).")
+    submission_ui = (site / "site-assets" / "submission-ui.js").read_text(encoding="utf-8")
+    if "savedProject.cover instanceof Blob" not in submission_ui:
+        raise ValueError("My Games submissions must carry over the selected saved game's cover image.")
+    if 'id="submission-cover"' in my_games_page:
+        raise ValueError("My Games submission flow must not provide a separate cover image upload.")
 
     review_page = (site / "review-submissions.html").read_text(encoding="utf-8")
     for marker in ('id="review-access-message"', 'id="review-content"', 'id="review-list"', 'site-assets/review-submissions.js'):

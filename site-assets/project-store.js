@@ -1,9 +1,41 @@
+import * as cloud from "./cloud-projects.js";
+
 const DATABASE_NAME = "copper-cloud-projects";
 const DATABASE_VERSION = 2;
 const PROJECTS_STORE = "projects";
 const DRAFTS_STORE = "drafts";
 const RECOVERY_KEY = "copper-cloud-studio-recovery-v1";
 const MAX_SOURCE_BYTES = 5 * 1024 * 1024;
+const migrations = new Map();
+
+async function migrateLocalProjects(ownerId) {
+  if (ownerId === "guest") return;
+  if (!migrations.has(ownerId)) {
+    const task = (async () => {
+      for (const localOwner of [ownerId, "guest"]) {
+        for (const project of await listLocalProjects(localOwner)) {
+          await cloud.migrate(project, ownerId);
+          const unchanged = await transact("readwrite", (store, setValue) => {
+            const request = store.get(project.id);
+            request.onsuccess = () => {
+              const current = request.result;
+              if (current && current.updatedAt === project.updatedAt && current.title === project.title && current.source === project.source) {
+                store.delete(project.id);
+                setValue(true);
+              } else setValue(false);
+            };
+          });
+          if (!unchanged) throw new Error(`“${project.title}” changed during migration. Its local copy was kept; reload to retry.`);
+        }
+      }
+    })();
+    migrations.set(ownerId, task);
+    task.catch(() => { if (migrations.get(ownerId) === task) migrations.delete(ownerId); });
+  }
+  return migrations.get(ownerId);
+}
+
+export async function migrateProjects(ownerId) { return migrateLocalProjects(ownerId); }
 
 function openDatabase() {
   if (!globalThis.indexedDB) {
@@ -90,7 +122,11 @@ function validateSource(source) {
 
 function newId() {
   if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
-  return `${Date.now().toString(36)}-${crypto.getRandomValues(new Uint32Array(4)).join("-")}`;
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map((part) => part.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 export async function createProject({ title, source, ownerId = "guest" }) {
@@ -103,19 +139,27 @@ export async function createProject({ title, source, ownerId = "guest" }) {
     createdAt: now,
     updatedAt: now,
   };
+  if (ownerId !== "guest") {
+    await migrateLocalProjects(ownerId);
+    return cloud.create(project);
+  }
   await transact("readwrite", (store) => store.add(project));
   return project;
 }
 
 export async function getProject(id, ownerId = "guest") {
   if (typeof id !== "string" || !id) return null;
+  if (ownerId !== "guest") {
+    await migrateLocalProjects(ownerId);
+    return cloud.get(id, ownerId);
+  }
   return transact("readonly", (store, setValue) => {
     const request = store.get(id);
     request.onsuccess = () => setValue(request.result && (request.result.ownerId || "guest") === ownerId ? request.result : null);
   });
 }
 
-export async function listProjects(ownerId = "guest") {
+async function listLocalProjects(ownerId = "guest") {
   const projects = await transact("readonly", (store, setValue) => {
     const request = store.getAll();
     request.onsuccess = () => setValue(request.result || []);
@@ -124,8 +168,18 @@ export async function listProjects(ownerId = "guest") {
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
-export async function updateProject(id, source, ownerId = "guest") {
+export async function listProjects(ownerId = "guest") {
+  if (ownerId === "guest") return listLocalProjects(ownerId);
+  await migrateLocalProjects(ownerId);
+  return cloud.list(ownerId);
+}
+
+export async function updateProject(id, source, ownerId = "guest", expectedUpdatedAt = null) {
   validateSource(source);
+  if (ownerId !== "guest") {
+    await migrateLocalProjects(ownerId);
+    return cloud.update(id, ownerId, { source }, expectedUpdatedAt);
+  }
   return transact("readwrite", (store, setValue, fail) => {
     const request = store.get(id);
     request.onsuccess = () => {
@@ -141,8 +195,12 @@ export async function updateProject(id, source, ownerId = "guest") {
   });
 }
 
-export async function renameProject(id, title, ownerId = "guest") {
+export async function renameProject(id, title, ownerId = "guest", expectedUpdatedAt = null) {
   const cleanTitle = validateTitle(title);
+  if (ownerId !== "guest") {
+    await migrateLocalProjects(ownerId);
+    return cloud.update(id, ownerId, { title: cleanTitle }, expectedUpdatedAt);
+  }
   return transact("readwrite", (store, setValue, fail) => {
     const request = store.get(id);
     request.onsuccess = () => {
@@ -158,13 +216,17 @@ export async function renameProject(id, title, ownerId = "guest") {
   });
 }
 
-export async function updateProjectCard(id, ownerId, patch) {
+export async function updateProjectCard(id, ownerId, patch, expectedUpdatedAt = null) {
   if (Object.hasOwn(patch, "title")) patch = { ...patch, title: validateTitle(patch.title) };
   if (Object.hasOwn(patch, "cover")) {
     const cover = patch.cover;
     if (cover && (!(cover instanceof Blob) || !["image/png", "image/jpeg", "image/webp"].includes(cover.type) || cover.size > 3 * 1024 * 1024)) {
       throw new Error("Choose a PNG, JPEG, or WebP image no larger than 3 MiB.");
     }
+  }
+  if (ownerId !== "guest") {
+    await migrateLocalProjects(ownerId);
+    return cloud.update(id, ownerId, patch, expectedUpdatedAt);
   }
   return transact("readwrite", (store, setValue, fail) => {
     const request = store.get(id);
@@ -181,7 +243,11 @@ export async function updateProjectCard(id, ownerId, patch) {
   });
 }
 
-export async function deleteProject(id, ownerId = "guest") {
+export async function deleteProject(id, ownerId = "guest", expectedUpdatedAt = null) {
+  if (ownerId !== "guest") {
+    await migrateLocalProjects(ownerId);
+    return cloud.remove(id, ownerId, expectedUpdatedAt);
+  }
   return transact("readwrite", (store, _setValue, fail) => {
     const request = store.get(id);
     request.onsuccess = () => {
