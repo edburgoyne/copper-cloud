@@ -5,7 +5,9 @@
       "title": "Require a change before resubmitting a game",
       "status": "backlog",
       "priority": "medium",
-      "depends_on": ["SUB-001"],
+      "depends_on": [
+        "SUB-001"
+      ],
       "spec": "docs/stories/SUB-002.md"
     },
     {
@@ -13,7 +15,10 @@
       "title": "Manual Admin submission review QA",
       "status": "backlog",
       "priority": "low",
-      "depends_on": ["REV-002", "REV-003"],
+      "depends_on": [
+        "REV-002",
+        "REV-003"
+      ],
       "spec": "docs/stories/REV-005.md"
     },
     {
@@ -38,29 +43,12 @@
       "spec": "docs/stories/CRT-002.md"
     },
     {
-      "id": "GAME-001",
-      "title": "Display developer credits on game cards and game pages",
-      "status": "backlog",
-      "priority": "medium",
-      "depends_on": [],
-      "spec": "docs/stories/GAME-001.md"
-    },
-    {
-      "id": "GAME-002",
-      "title": "Remove leave-page warning from published games",
-      "status": "backlog",
-      "priority": "medium",
-      "depends_on": [],
-      "spec": "docs/stories/GAME-002.md"
-    },
-    {
       "id": "UI-002",
-      "title": "General frontend visual redesign",
+      "title": "General user-facing frontend visual redesign",
       "status": "backlog",
       "priority": "low",
       "depends_on": [
-        "CRT-001",
-        "REV-003"
+        "CRT-001"
       ],
       "spec": "docs/stories/UI-002.md"
     },
@@ -79,6 +67,35 @@
       "priority": "low",
       "depends_on": [],
       "spec": "docs/stories/ABOUT-001.md"
+    },
+    {
+      "id": "GAME-003",
+      "title": "Warn users that username changes do not update published game credits",
+      "status": "backlog",
+      "priority": "medium",
+      "depends_on": [],
+      "spec": "docs/stories/GAME-003.md"
+    },
+    {
+      "id": "MSG-001",
+      "title": "Review incoming messages in the Super Admin area",
+      "status": "backlog",
+      "priority": "medium",
+      "depends_on": [
+        "UI-004"
+      ],
+      "spec": "docs/stories/MSG-001.md"
+    },
+    {
+      "id": "ADM-001",
+      "title": "Manage user roles in the Super Admin area",
+      "status": "backlog",
+      "priority": "medium",
+      "depends_on": [
+        "UI-004",
+        "REV-002"
+      ],
+      "spec": "docs/stories/ADM-001.md"
     }
   ]
 }

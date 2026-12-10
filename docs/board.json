@@ -73,6 +73,43 @@
         "REV-003"
       ],
       "spec": "docs/stories/REV-004.md"
+    },
+    {
+      "id": "GAME-001",
+      "title": "Display developer credits on game cards and game pages",
+      "status": "testing",
+      "priority": "medium",
+      "depends_on": [],
+      "spec": "docs/stories/GAME-001.md"
+    },
+    {
+      "id": "GAME-002",
+      "title": "Remove leave-page warning from published games",
+      "status": "testing",
+      "priority": "medium",
+      "depends_on": [],
+      "spec": "docs/stories/GAME-002.md"
+    },
+    {
+      "id": "UI-004",
+      "title": "General Super Admin interface visual redesign",
+      "status": "testing",
+      "priority": "low",
+      "depends_on": [
+        "UI-003",
+        "REV-004"
+      ],
+      "spec": "docs/stories/UI-004.md"
+    },
+    {
+      "id": "UI-003",
+      "title": "General Admin interface visual redesign",
+      "status": "testing",
+      "priority": "low",
+      "depends_on": [
+        "REV-003"
+      ],
+      "spec": "docs/stories/UI-003.md"
     }
   ]
 }

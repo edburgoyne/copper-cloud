@@ -17,7 +17,7 @@ async function initNav() {
       const { data, error } = await auth.getProfile(profileId(session));
       if (version !== renderVersion) return;
       if (error || !data) throw error || new Error("Account profile is unavailable.");
-      const reviewLink = ["admin", "super_admin"].includes(data.role) ? '<a href="./review-submissions.html">Review submissions</a>' : "";
+      const reviewLink = ["admin", "super_admin"].includes(data.role) ? `<a href="./review-submissions.html"${document.body.dataset.page === "submission-review" ? ' aria-current="page"' : ""}>Admin</a>` : "";
       host.innerHTML = `<span>${escapeText(data.username)}</span>${reviewLink}<a href="./account.html">Account</a><button type="button" data-logout>Log Out</button>`;
     } catch {
       if (version !== renderVersion) return;

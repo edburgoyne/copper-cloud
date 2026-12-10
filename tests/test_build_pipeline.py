@@ -80,6 +80,10 @@ class BuildPipelineTests(unittest.TestCase):
         )])
         self.assertEqual(2, len(validate_games(self.games, root=self.root)))
 
+    def test_empty_creator_is_valid_for_unattributed_games(self):
+        self.games[0]["creator"] = ""
+        self.assertEqual(2, len(validate_games(self.games, root=self.root)))
+
     def test_malformed_json_fails_gracefully(self):
         path = self.root / "games" / "manifest.json"
         path.write_text("{ invalid", encoding="utf-8")

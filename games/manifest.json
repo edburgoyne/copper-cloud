@@ -1,4 +1,3 @@
-
 {
   "games": [
     {
@@ -6,12 +5,15 @@
       "title": "Dino Runner",
       "description": "Jump over cacti and survive as long as possible.",
       "category": "Arcade",
-      "creator": "Copper Cloud",
+      "creator": "CopperKing",
       "controls": [
         "Space or Up Arrow: jump",
         "R: restart after game over"
       ],
-      "aspect_ratio": [800, 400],
+      "aspect_ratio": [
+        800,
+        400
+      ],
       "version": "1.0.0",
       "published": true,
       "featured": true,
@@ -25,7 +27,7 @@
       "title": "Battle Royale Mini",
       "description": "Outlast the bots and survive the shrinking storm.",
       "category": "Action",
-      "creator": "Copper Cloud",
+      "creator": "DaGamerZ",
       "controls": [
         "1–4 or click: choose a game mode",
         "W, A, S, D: move; mouse: aim; click: shoot",
@@ -33,7 +35,10 @@
         "E: harvest and F: build a stone wall in Craft Royale",
         "R: return to the menu after a game"
       ],
-      "aspect_ratio": [900, 600],
+      "aspect_ratio": [
+        900,
+        600
+      ],
       "version": "1.0.0",
       "published": true,
       "featured": true,
@@ -47,13 +52,16 @@
       "title": "Iron Vanguard",
       "description": "A side-scrolling run-and-gun: 11 warzones, giant bosses, mechs, hoverbikes and tanks, an inventory, daily missions and more. Play solo or with friends on one keyboard.",
       "category": "Action",
-      "creator": "Copper Cloud",
+      "creator": "DaGamerZ",
       "controls": [
         "A / D move, SPACE or W jump, mouse aim, click or J shoot",
         "SHIFT or K special move, Q drone gun, I super bomb",
         "C inventory, X jump out of a vehicle, P or Esc pause"
       ],
-      "aspect_ratio": [900, 600],
+      "aspect_ratio": [
+        900,
+        600
+      ],
       "version": "1.0.0",
       "published": true,
       "featured": true,
@@ -66,12 +74,15 @@
       "title": "Iron Vanguard Simple",
       "description": "A tiny version of Iron Vanguard: one soldier, one level, robots, and a boss at the end.",
       "category": "Action",
-      "creator": "Copper Cloud",
+      "creator": "DaGamerZ",
       "controls": [
         "A / D move, W or SPACE jump, J shoot",
         "R play again"
       ],
-      "aspect_ratio": [900, 600],
+      "aspect_ratio": [
+        900,
+        600
+      ],
       "version": "1.0.0",
       "published": true,
       "featured": false,
@@ -84,14 +95,17 @@
       "title": "Iron Vanguard: Halloween",
       "description": "A spooky Iron Vanguard: fight zombies, bats, skeletons and pumpkin heads through 3 levels and beat King Jack-o'-Lantern, the Swamp Witch and Count Nightfang. 1 or 2 players.",
       "category": "Action",
-      "creator": "Copper Cloud",
+      "creator": "DaGamerZ",
       "controls": [
         "1 or 2 players (press 1 or 2)",
         "P1: A / D move, W or SPACE jump (twice = double jump), mouse aim, click or J shoot",
         "P2: arrows move and jump, RIGHT CTRL shoot",
         "P pause, R play again"
       ],
-      "aspect_ratio": [960, 600],
+      "aspect_ratio": [
+        960,
+        600
+      ],
       "version": "1.0.0",
       "published": true,
       "featured": false,
@@ -104,14 +118,17 @@
       "title": "Iron Vanguard: Christmas",
       "description": "A snowy Iron Vanguard: fight evil snowmen, ornaments, toy soldiers and robo-elves through 3 levels and beat the Snow Golem, the Frost Dragon and the Toy Tyrant. 1 or 2 players.",
       "category": "Action",
-      "creator": "Copper Cloud",
+      "creator": "DaGamerZ",
       "controls": [
         "1 or 2 players (press 1 or 2)",
         "P1: A / D move, W or SPACE jump (twice = double jump), mouse aim, click or J shoot",
         "P2: arrows move and jump, RIGHT CTRL shoot",
         "P pause, R play again"
       ],
-      "aspect_ratio": [960, 600],
+      "aspect_ratio": [
+        960,
+        600
+      ],
       "version": "1.0.0",
       "published": true,
       "featured": false,
@@ -124,13 +141,16 @@
       "title": "Rotor Rumble",
       "description": "A top-down helicopter arena shooter: shoot the other helicopters, grab their energy, level up and pick upgrades, and top the leaderboard.",
       "category": "Action",
-      "creator": "Copper Cloud",
+      "creator": "DaGamerZ",
       "controls": [
         "W A S D fly, mouse aim, hold click to shoot",
         "SPACE or right click: missile",
         "1-7 spend upgrade points, ENTER fly again"
       ],
-      "aspect_ratio": [1000, 680],
+      "aspect_ratio": [
+        1000,
+        680
+      ],
       "version": "1.0.0",
       "published": true,
       "featured": false,
@@ -143,13 +163,16 @@
       "title": "Block Crawler",
       "description": "A top-down dungeon crawler: pick a Warrior, Archer or Mage, clear room after room, beat a boss every 5 rooms, shop for upgrades and find magic items.",
       "category": "Adventure",
-      "creator": "Copper Cloud",
+      "creator": "DaGamerZ",
       "controls": [
         "W A S D move, mouse aim, click or J attack",
         "SPACE or right click: dodge roll, E open chests",
         "1-3 pick a hero, 1-5 buy in the shop, ENTER next room"
       ],
-      "aspect_ratio": [880, 600],
+      "aspect_ratio": [
+        880,
+        600
+      ],
       "version": "1.0.0",
       "published": true,
       "featured": false,
@@ -162,12 +185,15 @@
       "title": "Chess",
       "description": "A complete game of chess: play a friend or the computer (3 levels), solve checkmate puzzles, use a chess clock, and try the robot pieces.",
       "category": "Board games",
-      "creator": "Copper Cloud",
+      "creator": "DaGamerZ",
       "controls": [
         "Click a piece (or drag it) to move",
         "U undo, F flip, H hint, N new game, Esc menu"
       ],
-      "aspect_ratio": [980, 690],
+      "aspect_ratio": [
+        980,
+        690
+      ],
       "version": "1.0.0",
       "published": true,
       "featured": false,
@@ -180,12 +206,15 @@
       "title": "Cookie Bakery Tycoon",
       "description": "Click the cookie, buy bakeries that bake for you, catch golden cookies and cookie storms, earn achievements, and prestige for Heavenly Sprinkles.",
       "category": "Idle",
-      "creator": "Copper Cloud",
+      "creator": "DaGamerZ",
       "controls": [
         "Click the cookie to bake, click the shop to buy",
         "A achievements, P prestige, S save"
       ],
-      "aspect_ratio": [1000, 700],
+      "aspect_ratio": [
+        1000,
+        700
+      ],
       "version": "1.0.0",
       "published": true,
       "featured": false,
@@ -198,12 +227,15 @@
       "title": "Space Bar Smash",
       "description": "Mash SPACE as fast as you can before the time runs out! Combos get crazier the faster you go. Two players: SPACE against ENTER.",
       "category": "Party",
-      "creator": "Copper Cloud",
+      "creator": "DaGamerZ",
       "controls": [
         "SPACE start and mash",
         "LEFT / RIGHT time limit, TAB 1 or 2 players, ENTER player 2"
       ],
-      "aspect_ratio": [700, 500],
+      "aspect_ratio": [
+        700,
+        500
+      ],
       "version": "1.0.0",
       "published": true,
       "featured": false,
@@ -216,7 +248,7 @@
       "title": "Pong",
       "description": "Classic arcade table tennis against the computer or a second player. First to 7 points wins.",
       "category": "Arcade",
-      "creator": "Copper Cloud",
+      "creator": "DaGamerZ",
       "controls": [
         "1 / 2: select 1-player or 2-player mode on the menu",
         "W / S: move left paddle",
@@ -224,7 +256,10 @@
         "Space: play again after game over",
         "Esc: return to menu"
       ],
-      "aspect_ratio": [800, 500],
+      "aspect_ratio": [
+        800,
+        500
+      ],
       "version": "1.0.0",
       "published": true,
       "featured": false,
@@ -238,12 +273,15 @@
       "title": "DVD Bounce",
       "description": "The old DVD screensaver: watch the logo bounce and wait for it to hit a corner exactly. Type your own logo text!",
       "category": "Toys",
-      "creator": "Copper Cloud",
+      "creator": "DaGamerZ",
       "controls": [
         "SPACE faster / slower, C new colour",
         "T type your own logo text (Enter = done)"
       ],
-      "aspect_ratio": [900, 600],
+      "aspect_ratio": [
+        900,
+        600
+      ],
       "version": "1.0.0",
       "published": true,
       "featured": false,

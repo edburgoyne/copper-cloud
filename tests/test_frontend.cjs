@@ -94,6 +94,9 @@ test("homepage shows featured entries and a discovery selection from the registr
   const discovered = node("#discover-grid").children;
   assert.equal(featured.length, 1);
   assert.equal(featured[0].children[0].href, "./play.html?game=dino");
+  const footer = featured[0].children[1].children.find((child) => child.className === "game-card-footer");
+  assert.equal(footer.children[0].href, "./play.html?game=dino");
+  assert.equal(footer.children[1].textContent, "Created by Cloud");
   assert.equal(discovered.length, 1);
   assert.equal(discovered[0].children[0].href, "./play.html?game=battle");
   assert.equal(node("#featured-status").hidden, true);
@@ -126,6 +129,7 @@ test("player uses registry metadata, reloads its frame, and requests fullscreen"
   const frame = node("#game-frame");
   assert.equal(node("#play-title").textContent, "Battle Royale");
   assert.equal(node("#play-creator").textContent, "Cloud");
+  assert.equal(node("#play-creator-line").hidden, false);
   assert.equal(node("#play-controls").children[0].textContent, "WASD: move");
   assert.equal(frame.src, "./games/live_games/battle/");
   assert.equal(frame.style.aspectRatio, "900 / 600");
@@ -147,6 +151,23 @@ test("unknown games and registry failures produce useful states", async () => {
   assert.equal(failed.node("#library-count").textContent, "Games unavailable");
   assert.match(failed.node("#library-message").textContent, /could not be loaded/);
   assert.equal(failed.errors.length, 1);
+});
+
+test("empty creator labels are omitted from cards and player pages", async () => {
+  const gamesWithoutCreators = games.map((game) => ({ ...game, creator: " " }));
+  const library = await setup("games", { games: gamesWithoutCreators });
+  const footer = library.node("#library-grid").children[0].children[1].children.find((child) => child.className === "game-card-footer");
+  assert.equal(footer.children.length, 1);
+  const player = await setup("play", { search: "?game=dino", games: gamesWithoutCreators });
+  assert.equal(player.node("#play-creator-line").hidden, true);
+});
+
+test("leave-page protection stays in the editor and only applies to unsaved edits", () => {
+  const publishedPlayer = fs.readFileSync(path.join(__dirname, "../play.html"), "utf8");
+  assert.doesNotMatch(publishedPlayer, /studio-projects\.js|beforeunload/);
+  assert.doesNotMatch(source, /beforeunload/);
+  assert.match(studioProjects, /addEventListener\("beforeunload",\s*\(event\)\s*=>\s*\{\s*if \(edited\)/);
+  assert.match(studioProjects, /edited = false;/);
 });
 
 test("compact navigation exposes and closes its menu", async () => {

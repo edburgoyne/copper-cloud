@@ -4,9 +4,9 @@
 Manifest already contains creator metadata; verify rendering and fix missing displays.
 
 ## Expected behavior and acceptance criteria
-- [ ] Every published game card and player page visibly displays the manifest creator label.
-- [ ] Unknown or empty labels degrade gracefully without exposing private information.
-- [ ] Do not hardcode individual developer names in HTML.
+- [x] Every published game card and player page visibly displays the manifest creator label.
+- [x] Unknown or empty labels degrade gracefully without exposing private information.
+- [x] Do not hardcode individual developer names in HTML.
 
 ## Dependencies
 - None
@@ -27,10 +27,17 @@ Use the existing architecture and avoid unrelated refactors. Never commit, push,
 - Check several games in library, featured section and player page.
 
 ## Implementation notes
-_Not implemented under this story yet._
+- Set the manifest creator to `CopperKing` for Dino Runner and `DaGamerZ` for the other 12 published games.
+- Shared game cards now show a “Created by” label from registry metadata. The player page displays the same metadata and hides its credit line when the value is empty or missing.
+- Manifest validation accepts an empty creator string for unattributed games while still requiring the field to be a string.
+- Owner QA adjustment: moved card credits into a footer beside Play game, aligned right and bold. Card footers align at the bottom and wrap on narrow cards or for long credits.
 
 ## Verification notes
-_Not verified under this story yet._
+- Card placement adjustment: `node tests/test_frontend.cjs` passed 15/15, including the updated footer/empty-credit checks; `git diff --check` passed. Bottom-right placement, wrapping, and bold appearance remain for owner visual QA.
+- `node tests/test_frontend.cjs`: passed, 14/14, including card and player credit rendering and empty-credit omission.
+- `python -m unittest discover -s tests -p test_build_pipeline.py`: passed, 13/13, including empty creator validation.
+- `python scripts/manifest_utils.py`: passed; validated all 13 manifest games.
+- `git diff --check`: passed. Browser behavior on the assembled site has not been manually checked.
 
 ## QA notes
-_Awaiting implementation and owner approval._
+_Ready for owner manual QA and approval. Check credits in the library, featured section, and player page._

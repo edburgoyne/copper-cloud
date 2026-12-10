@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#17191b">
   <meta name="description" content="Review student game submissions for Copper Cloud.">
-  <title>Submission Review — Copper Cloud</title>
+  <title>Admin — Copper Cloud</title>
   <link rel="icon" type="image/svg+xml" href="./site-assets/favicon.svg">
   <link rel="stylesheet" href="./site-assets/styles.css">
   <script src="./site-assets/site.js" defer></script>
@@ -26,12 +26,20 @@
   <main id="main" class="shell page-main">
     <a class="back-link" href="./my-games.html"><span aria-hidden="true">←</span> Back to My Games</a>
     <div class="page-heading page-heading-wide">
-      <p class="eyebrow"><span class="eyebrow-line"></span> COPPER CLOUD / REVIEW DESK</p>
-      <h1>Submission Review<span class="heading-dot">.</span></h1>
-      <p>Read student game submissions and leave a review decision. Approved games are not published automatically; adding a game to the arcade remains a manual repository change.</p>
+      <p class="eyebrow"><span class="eyebrow-line"></span> COPPER CLOUD / ADMIN</p>
+      <h1>Admin<span class="heading-dot">.</span></h1>
+      <p>Review games and help the community keep creating.</p>
     </div>
     <section id="review-access-message" class="empty-state" role="status">Checking reviewer access…</section>
-    <section id="review-content" class="review-content" aria-labelledby="review-queue-title" hidden>
+    <div id="admin-workspace" class="admin-workspace" hidden>
+      <div class="admin-workspace-heading"><p id="admin-role-label" class="eyebrow"></p><p id="admin-role-description"></p></div>
+      <div class="admin-tabs" role="tablist" aria-label="Admin tools">
+        <button type="button" id="admin-tab-submissions" role="tab" aria-controls="review-content" aria-selected="true" tabindex="0">Game submissions</button>
+        <button type="button" id="admin-tab-messages" role="tab" aria-controls="admin-messages" aria-selected="false" tabindex="-1" data-super-admin hidden>Incoming messages</button>
+        <button type="button" id="admin-tab-roles" role="tab" aria-controls="admin-roles" aria-selected="false" tabindex="-1" data-super-admin hidden>User roles</button>
+      </div>
+    <section id="review-content" class="review-content admin-panel" role="tabpanel" aria-labelledby="admin-tab-submissions" tabindex="0" hidden>
+      <p class="admin-panel-intro">Approved games are not published automatically. Adding a game to the arcade remains a manual repository change.</p>
       <div class="section-heading"><div><p class="eyebrow">OPEN SUBMISSIONS</p><h2 id="review-queue-title">Review queue<span class="heading-dot">.</span></h2><p id="review-count" class="section-intro" role="status">Loading submissions…</p></div></div>
       <p id="review-action-summary" class="review-action-summary" role="status" hidden></p>
       <p id="review-message" class="empty-state" role="status" hidden></p>
@@ -43,6 +51,15 @@
       </div>
       <dialog id="review-detail-dialog" class="review-dialog" aria-labelledby="review-dialog-title"></dialog>
     </section>
+    <section id="admin-messages" class="admin-panel admin-placeholder" role="tabpanel" aria-labelledby="admin-tab-messages" tabindex="0" hidden>
+      <p class="eyebrow">COMING SOON</p><h2>Incoming messages</h2>
+      <p>A place to read and manage incoming messages is planned. Message tools are not available yet.</p>
+    </section>
+    <section id="admin-roles" class="admin-panel admin-placeholder" role="tabpanel" aria-labelledby="admin-tab-roles" tabindex="0" hidden>
+      <p class="eyebrow">COMING SOON</p><h2>User roles</h2>
+      <p>A place to manage user roles is planned. Role management tools are not available yet.</p>
+    </section>
+    </div>
   </main>
   <footer class="site-footer"><div class="shell footer-inner"><div><a class="footer-brand" href="./">✦ &nbsp; COPPER CLOUD</a><p>A little world for playing and making.</p></div><nav aria-label="Footer navigation"><a href="./games.html">Games</a><a href="./game-studio.html">Game Studio</a><a href="./my-games.html">My Games</a><a href="./about.html">About</a></nav><p class="footer-signoff">MADE FOR CURIOUS MINDS <span>✳</span></p></div></footer>
 </body>

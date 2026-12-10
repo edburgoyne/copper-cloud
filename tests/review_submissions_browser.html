@@ -67,10 +67,19 @@
     const openCard = (listSelector, id) => document.querySelector(`${listSelector} .review-card[data-submission-id="${id}"] .review-card-trigger`).click();
     const withConfirm = (fn) => { const original = window.confirm; window.confirm = () => true; try { fn(); } finally { window.confirm = original; } };
     try {
+      // Exercise the actual Admin page markup with the mocked backend below.
+      const pageHtml = await (await fetch("../review-submissions.html")).text();
+      const main = new DOMParser().parseFromString(pageHtml, "text/html").querySelector("main");
+      document.querySelector("#review-access-message").remove();
+      document.querySelector("#review-content").replaceWith(main);
       await import("../site-assets/review-submissions.js");
 
       // Admin: open queue only, internal recommendations, no history or final actions.
       await waitFor(() => document.querySelector("#review-list .review-card"), "admin review card");
+      assert(!document.querySelector("#admin-workspace").hidden && document.querySelector("#admin-role-label").textContent === "Admin workspace", "Admin workspace opens with role guidance");
+      assert(document.querySelectorAll('.admin-tabs [role="tab"]:not([hidden])').length === 1, "Admin sees only Game submissions");
+      document.querySelector("#admin-tab-messages").click();
+      assert(document.querySelector("#admin-messages").hidden && !document.querySelector("#review-content").hidden, "Admin cannot activate hidden message tab");
       assert(fake.selections.includes("id,user_id,title,description,controls,source_code,status,created_at,updated_at,cover_image_path") && fake.selections.includes("id,user_id,title,description,controls,source_code,status,created_at,updated_at"), "queue retries without optional cover_image_path when the deployed schema lacks it");
       assert(document.querySelector("#review-list .review-card-creator").textContent === "By PixelPilot", "creator username comes from the reviewer-only RPC");
       assert(!fake.calls.some((call) => call.name === "get_submission_creator_usernames" && call.args.p_user_ids.length !== 1), "username lookup sends distinct submitter IDs");
@@ -90,6 +99,14 @@
       // Super Admin: history, request changes via decide_submission, then approve.
       signIn("super-1");
       await waitFor(() => document.querySelector("#review-list .review-card") && document.querySelector("#review-approved-list .review-card"), "super-admin queue and approved section");
+      assert(document.querySelectorAll('.admin-tabs [role="tab"]:not([hidden])').length === 3, "Super Admin sees all three tabs");
+      document.querySelector("#admin-tab-messages").click();
+      assert(!document.querySelector("#admin-messages").hidden && document.querySelector("#review-content").hidden, "message tab shows coming-soon panel and hides submissions");
+      document.querySelector("#admin-tab-messages").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      assert(document.activeElement.id === "admin-tab-roles" && !document.querySelector("#admin-roles").hidden, "arrow keys activate and focus the next tab");
+      document.querySelector("#admin-tab-roles").dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+      assert(document.activeElement.id === "admin-tab-submissions" && !document.querySelector("#review-content").hidden && document.querySelector("#admin-roles").hidden, "Home returns focus and selection to submissions");
+      assert(document.querySelectorAll('.admin-tabs [aria-selected="true"]').length === 1, "exactly one tab is selected");
       openCard("#review-list", "submission-1");
       await waitFor(() => dialog()?.open && dialog().querySelector(".review-history"), "super-admin history");
       assert(dialog().textContent.includes("Looks good.") && dialog().textContent.includes("Admin recommended approval"), "super-admin sees internal recommendation history");
@@ -133,12 +150,15 @@
 
       // Access and loading states.
       const queueSelectionsBeforeStudent = fake.selections.length;
+      document.querySelector("#admin-tab-roles").click();
       signIn("student-1");
       await waitFor(() => document.querySelector("#review-access-message").textContent.includes("This page is for admins"), "non-reviewer access denied");
       assert(document.querySelector("#review-content").hidden && fake.selections.length === queueSelectionsBeforeStudent, "non-reviewer cannot view or query the queue");
+      assert(document.querySelector("#admin-workspace").hidden && document.querySelector("#admin-roles").hidden, "changing to a regular user immediately hides the entire workspace");
       fake.queueFailure = { message: "unexpected database failure" };
       signIn("admin-1");
       await waitFor(() => document.querySelector("#review-message").classList.contains("is-error"), "queue loading error");
+      assert(document.querySelector("#admin-tab-roles").hidden && document.querySelector("#admin-tab-messages").hidden, "returning as Admin hides Super Admin tabs");
       assert(document.querySelector("#review-message").textContent.includes("review queue couldn’t be loaded"), "queue errors describe loading failure");
       fake.submissions = [];
       signIn("super-1");

@@ -4,9 +4,9 @@
 Published games should not trigger beforeunload confirmation; editor may warn only for truly unsaved changes.
 
 ## Expected behavior and acceptance criteria
-- [ ] Navigating away from a published game never triggers a site-created unsaved-changes confirmation.
-- [ ] Editor warning, if present, occurs only when changes are unsaved and at risk.
-- [ ] Do not disable legitimate editor protection or change game controls.
+- [x] Navigating away from a published game never triggers a site-created unsaved-changes confirmation.
+- [x] Editor warning, if present, occurs only when changes are unsaved and at risk.
+- [x] Do not disable legitimate editor protection or change game controls.
 
 ## Dependencies
 - None
@@ -27,10 +27,14 @@ Use the existing architecture and avoid unrelated refactors. Never commit, push,
 - Navigate away from multiple published games; test editor with saved and unsaved source.
 
 ## Implementation notes
-_Not implemented under this story yet._
+- Published play pages load the shared site script and do not load `studio-projects.js`; neither the shared site script nor published game sources register `beforeunload` handlers.
+- The existing editor handler is limited to `edited` state and saving clears that state. Kept this protection intact.
+- Added a focused frontend regression check for the published-page/editor separation and unsaved-edit guard.
 
 ## Verification notes
-_Not verified under this story yet._
+- `node tests/test_frontend.cjs`: passed, 15/15, including the new leave-page protection regression check.
+- Source and assembled runtime search found the `beforeunload` handler only in the Game Studio project script (and its generated copy); no handler appears in published play pages, shared site code, or game sources.
+- Browser navigation was not manually exercised.
 
 ## QA notes
-_Awaiting implementation and owner approval._
+_Ready for owner manual QA. Navigate away from multiple published games and check the editor with saved and unsaved source._

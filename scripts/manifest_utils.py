@@ -14,7 +14,7 @@ WINDOWS_RESERVED_IDS = {"con", "prn", "aux", "nul"} | {
     for prefix in ("com", "lpt")
     for number in range(1, 10)
 }
-REQUIRED_TEXT_FIELDS = ("title", "description", "category", "version", "creator")
+REQUIRED_TEXT_FIELDS = ("title", "description", "category", "version")
 
 
 def _manifest_path(value, field, game_id, root):
@@ -80,6 +80,8 @@ def validate_games(games, *, root=ROOT):
         for field in REQUIRED_TEXT_FIELDS:
             if not isinstance(game.get(field), str) or not game[field].strip():
                 raise ValueError(f"Game {game_id!r} must have a non-empty {field!r}.")
+        if not isinstance(game.get("creator"), str):
+            raise ValueError(f"Game {game_id!r} must set 'creator' to a string.")
         for field in ("published", "featured"):
             if not isinstance(game.get(field), bool):
                 raise ValueError(f"Game {game_id!r} must set {field!r} to true or false.")
