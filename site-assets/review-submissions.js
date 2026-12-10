@@ -7,27 +7,93 @@ const count = document.querySelector("#review-count");
 const message = document.querySelector("#review-message");
 const actionSummary = document.querySelector("#review-action-summary");
 const list = document.querySelector("#review-list");
+const approvedSection = document.querySelector("#review-approved-section");
+const approvedCount = document.querySelector("#review-approved-count");
+const approvedMessage = document.querySelector("#review-approved-message");
+const approvedList = document.querySelector("#review-approved-list");
+const DEFAULT_COVER = "./site-assets/game-placeholder.svg";
 const OPEN_STATUSES = ["submitted", "changes_requested"];
+const APPROVED_STATUSES = ["approved", "implemented"];
 const STATUS_LABELS = {
   submitted: "New submission",
   changes_requested: "Changes requested",
+  approved: "Approved",
+  implemented: "Implemented",
 };
-const RECOMMENDATIONS = {
-  approval_recommended: "Recommended approval",
-  rejection_recommended: "Recommended not approved",
-  changes_requested: "Requested changes",
+const HISTORY_EVENT_LABELS = {
+  submitted: "Submitted",
+  resubmitted: "Resubmitted",
+  source_updated: "Source updated",
+  metadata_updated: "Details updated",
+  review_started: "Review started",
+  approval_recommended: "Admin recommended approval",
+  rejection_recommended: "Admin recommended rejection",
+  changes_requested: "Changes requested",
+  approved: "Approved",
+  rejected: "Rejected",
+  implemented: "Marked as implemented",
+  published: "Published",
 };
+const ADMIN_RECOMMENDATIONS = new Set(["approve", "reject"]);
 
 let activeSession = null;
 let activeRole = null;
 let generation = 0;
 let roleGeneration = 0;
+let currentSubmissions = [];
+let activeSubmissionId = null;
+let activeTrigger = null;
+let coverUrlCache = new Map();
+let creatorUsernames = new Map();
 
 const QUEUE_COLUMNS = "id,user_id,title,description,controls,source_code,status,created_at,updated_at";
+
+function ensureDialog() {
+  let dialog = document.querySelector("#review-detail-dialog");
+  if (!dialog) {
+    dialog = document.createElement("dialog");
+    dialog.id = "review-detail-dialog";
+    dialog.className = "review-dialog";
+    dialog.setAttribute("aria-labelledby", "review-dialog-title");
+    content.append(dialog);
+  }
+  if (!dialog.dataset.bound) {
+    dialog.dataset.bound = "true";
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) closeDetailDialog();
+    });
+    dialog.addEventListener("close", () => {
+      activeSubmissionId = null;
+      if (activeTrigger?.isConnected) activeTrigger.focus();
+      activeTrigger = null;
+    });
+  }
+  return dialog;
+}
+
+function closeDetailDialog() {
+  const dialog = document.querySelector("#review-detail-dialog");
+  if (!dialog) return;
+  if (typeof dialog.close === "function" && dialog.open) {
+    dialog.close();
+  } else {
+    dialog.removeAttribute("open");
+    activeSubmissionId = null;
+  }
+}
 
 function isMissingCoverImageColumn(error) {
   const detail = [error?.message, error?.details, error?.hint].filter(Boolean).join(" ").toLowerCase();
   return detail.includes("cover_image_path") && /column|schema cache|does not exist|not found|could not find/.test(detail);
+}
+
+// Super Admin-only RPC: moves an approved submission to 'implemented' and records an event.
+// It never publishes anything; publishing remains a manual repository operation.
+async function markSubmissionImplemented(submission) {
+  const { error } = await supabase.rpc("mark_submission_implemented", {
+    p_submission_id: submission.id,
+  });
+  if (error) throw error;
 }
 
 function explainQueueLoadError(error) {
@@ -39,6 +105,7 @@ function explainQueueLoadError(error) {
 }
 
 function setAccess(text, linkToLogin = false) {
+  closeDetailDialog();
   accessMessage.replaceChildren();
   accessMessage.hidden = false;
   const paragraph = document.createElement("p");
@@ -58,7 +125,7 @@ function explainError(error) {
   const text = String(error?.message || "").toLowerCase();
   if (/you must be logged in|not signed in/.test(text)) return "Your session ended. Log in again to continue reviewing.";
   if (/admin permissions required|super admin permissions required/.test(text)) return "Your account does not have permission to perform that action.";
-  if (/no longer open|already has a final decision|submission not found/.test(text)) return "This submission changed or was closed. Refresh the queue and review the latest version.";
+  if (/no longer open|already has a final decision|submission not found|only approved submissions/.test(text)) return "This submission changed or was closed. Refresh the queue and review the latest version.";
   if (!navigator.onLine || /fetch|network|offline/.test(text)) return "We couldn’t reach Copper Cloud. Check your connection and try again.";
   return "We couldn’t complete that review. Refresh the page and try again.";
 }
@@ -68,6 +135,39 @@ function dateLabel(value) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "Date unavailable" : date.toLocaleString();
 }
+
+// Usernames come from the reviewer-only get_submission_creator_usernames RPC; profiles stay private.
+function resolveCreatorLabel(submission) {
+  const username = creatorUsernames.get(submission.user_id);
+  if (typeof username === "string" && username.trim()) return username.trim();
+  if (typeof submission.user_id === "string" && submission.user_id.trim()) {
+    return `Submitter (${submission.user_id.slice(0, 8)})`;
+  }
+  return "Submitter";
+}
+
+async function loadCreatorUsernames(submissions) {
+  const missing = [...new Set(submissions
+    .map((submission) => submission.user_id)
+    .filter((id) => typeof id === "string" && id && !creatorUsernames.has(id)))];
+  if (!missing.length) return;
+  try {
+    const { data, error } = await supabase.rpc("get_submission_creator_usernames", { p_user_ids: missing });
+    if (error) return; // Fall back to short submitter IDs; usernames are display-only.
+    for (const row of data || []) {
+      if (row?.user_id && typeof row.username === "string") creatorUsernames.set(row.user_id, row.username);
+    }
+  } catch {
+    // Display-only lookup; keep the fallback label.
+  }
+}
+
+function summarizeDescription(text, maxLength = 140) {
+  const clean = String(text || "").replace(/\s+/g, " ").trim();
+  if (!clean) return "No description provided.";
+  return clean.length > maxLength ? `${clean.slice(0, maxLength - 1).trimEnd()}…` : clean;
+}
+
 function addDetail(container, label, value) {
   const row = document.createElement("p");
   const name = document.createElement("strong");
@@ -94,20 +194,50 @@ function makeField(labelText, id, tagName, maxLength, helpText) {
   return { wrapper, field };
 }
 
-async function loadRecommendationHistory(submission, host) {
+async function getSignedCoverUrl(path) {
+  if (!path || !supabase?.storage) return null;
+  if (!coverUrlCache.has(path)) {
+    const promise = supabase.storage
+      .from("submission-covers")
+      .createSignedUrl(path, 60)
+      .then(({ data, error }) => {
+        if (error) throw error;
+        return data?.signedUrl || null;
+      })
+      .catch(() => null);
+    coverUrlCache.set(path, promise);
+  }
+  return coverUrlCache.get(path);
+}
+
+function attachCoverImage(img, submission, ownGeneration) {
+  img.src = DEFAULT_COVER;
+  img.alt = "";
+  img.addEventListener("error", () => {
+    img.src = DEFAULT_COVER;
+    img.alt = "";
+  });
+  if (!submission.cover_image_path) return;
+  void getSignedCoverUrl(submission.cover_image_path).then((url) => {
+    if (ownGeneration !== generation || !url || !img.isConnected) return;
+    img.src = url;
+    img.alt = `Cover image submitted for ${submission.title}`;
+  });
+}
+
+async function loadSubmissionHistory(submission, host) {
   const loading = document.createElement("p");
-  loading.textContent = "Loading reviewer recommendations…";
+  loading.textContent = "Loading submission history…";
   host.replaceChildren(loading);
   const { data, error } = await supabase.from("submission_events")
     .select("event_type,details,created_at")
     .eq("submission_id", submission.id)
-    .in("event_type", ["approval_recommended", "rejection_recommended", "changes_requested"])
     .order("created_at", { ascending: false });
   if (error) throw error;
   host.replaceChildren();
   if (!data?.length) {
     const empty = document.createElement("p");
-    empty.textContent = "No reviewer recommendations yet. You can make the final decision from the current submission.";
+    empty.textContent = "No submission history recorded yet.";
     host.append(empty);
     return;
   }
@@ -116,13 +246,16 @@ async function loadRecommendationHistory(submission, host) {
   for (const item of data) {
     const entry = document.createElement("li");
     const heading = document.createElement("strong");
-    heading.textContent = RECOMMENDATIONS[item.event_type] || "Reviewer note";
+    heading.textContent = HISTORY_EVENT_LABELS[item.event_type] || "Submission update";
     const time = document.createElement("time");
     time.dateTime = item.created_at;
     time.textContent = dateLabel(item.created_at);
-    const feedback = document.createElement("p");
-    feedback.textContent = item.details?.feedback || "No note was added.";
-    entry.append(heading, time, feedback);
+    entry.append(heading, time);
+    if (item.details?.feedback) {
+      const feedback = document.createElement("p");
+      feedback.textContent = item.details.feedback;
+      entry.append(feedback);
+    }
     history.append(entry);
   }
   host.append(history);
@@ -133,29 +266,40 @@ function actionStatus(node, text, error = false) {
   node.classList.toggle("is-error", error);
 }
 
-function bindReviewerActions(form, submission, buttons, status) {
+function bindReviewerActions(form, submission, buttons, status, allowedValues, roleMode) {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const recommendation = event.submitter?.value;
-    if (!RECOMMENDATIONS_BY_VALUE.has(recommendation)) return;
+    if (!allowedValues.has(recommendation)) return;
     const feedback = form.querySelector("textarea").value.trim();
     if (!feedback || feedback.length > 2000) {
-      actionStatus(status, "Add a note of 1–2,000 characters for the student.", true);
+      const prompt = roleMode === "admin"
+        ? "Add a note of 1–2,000 characters for the Super Admin."
+        : "Add a note of 1–2,000 characters for the submitter.";
+      actionStatus(status, prompt, true);
       form.querySelector("textarea").focus();
       return;
     }
     buttons.forEach((button) => { button.disabled = true; });
-    actionStatus(status, "Saving your recommendation…");
+    actionStatus(status, roleMode === "admin" ? "Saving your recommendation…" : "Sending change request…");
     try {
-      const { error } = await supabase.rpc("review_submission", {
-        p_submission_id: submission.id,
-        p_recommendation: recommendation,
-        p_feedback: feedback,
-      });
+      // Admin recommendations are internal; Super Admin change requests are official decisions.
+      const { error } = roleMode === "admin"
+        ? await supabase.rpc("review_submission", {
+          p_submission_id: submission.id,
+          p_recommendation: recommendation,
+          p_feedback: feedback,
+        })
+        : await supabase.rpc("decide_submission", {
+          p_submission_id: submission.id,
+          p_decision: recommendation,
+          p_feedback: feedback,
+        });
       if (error) throw error;
-      actionSummary.textContent = `Recommendation saved for “${submission.title}”. The student can see your note in My Submissions.`;
+      actionSummary.textContent = roleMode === "admin"
+        ? `Recommendation saved for “${submission.title}”. Only Super Admins can view internal recommendations.`
+        : `Changes requested for “${submission.title}”. The submitter can see your feedback in My Submissions.`;
       actionSummary.hidden = false;
-      buttons.forEach((button) => { button.disabled = true; });
       await refreshQueue();
     } catch (error) {
       actionStatus(status, explainError(error), true);
@@ -164,8 +308,6 @@ function bindReviewerActions(form, submission, buttons, status) {
   });
 }
 
-const RECOMMENDATIONS_BY_VALUE = new Set(["approve", "reject", "request_changes"]);
-
 function bindApproval(form, submission, buttons, status) {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -173,13 +315,13 @@ function bindApproval(form, submission, buttons, status) {
     if (!new Set(["approve", "reject"]).has(decision)) return;
     const feedback = form.querySelector("textarea").value.trim();
     if (!feedback || feedback.length > 2000) {
-      actionStatus(status, "Add a final note of 1–2,000 characters for the student.", true);
+      actionStatus(status, "Add a final note of 1–2,000 characters for the submitter.", true);
       form.querySelector("textarea").focus();
       return;
     }
     const prompt = decision === "approve"
       ? `Approve “${submission.title}”? This records approval but does not publish the game.`
-      : `Reject “${submission.title}”? The student will see your final decision and note.`;
+      : `Reject “${submission.title}”? The submitter will see your final decision and note.`;
     if (!window.confirm(prompt)) return;
     buttons.forEach((button) => { button.disabled = true; });
     actionStatus(status, "Saving the final decision…");
@@ -191,9 +333,10 @@ function bindApproval(form, submission, buttons, status) {
       });
       if (error) throw error;
       const decisionLabel = decision === "approve" ? "Approved" : "Rejected";
-      actionStatus(status, `${decisionLabel}. The student can see the decision and note in My Submissions.${decision === "approve" ? " The game has not been published." : ""}`);
-      actionSummary.textContent = `${decisionLabel} “${submission.title}”. The student can see your decision and note in My Submissions.${decision === "approve" ? " The game has not been published." : ""}`;
+      actionStatus(status, `${decisionLabel}. The submitter can see the decision and note in My Submissions.${decision === "approve" ? " The game has not been published." : ""}`);
+      actionSummary.textContent = `${decisionLabel} “${submission.title}”. The submitter can see your decision and note in My Submissions.${decision === "approve" ? " The game has not been published." : ""}`;
       actionSummary.hidden = false;
+      closeDetailDialog();
       await refreshQueue();
     } catch (error) {
       buttons.forEach((button) => { button.disabled = false; });
@@ -202,47 +345,233 @@ function bindApproval(form, submission, buttons, status) {
   });
 }
 
-async function loadCover(submission, host) {
-  if (!submission.cover_image_path || !supabase?.storage) return;
-  const { data, error } = await supabase.storage.from("submission-covers").createSignedUrl(submission.cover_image_path, 60);
-  if (error) throw error;
-  const image = document.createElement("img");
-  image.className = "review-cover";
-  image.src = data.signedUrl;
-  image.alt = `Cover image submitted for ${submission.title}`;
-  host.prepend(image);
+function buildAdminActions(submission) {
+  const form = document.createElement("form");
+  form.className = "review-action-form review-recommendation-form";
+  const feedbackField = makeField(
+    "Internal recommendation note for Super Admin",
+    `review-feedback-${submission.id}`,
+    "textarea",
+    2000,
+    "Required (1–2,000 characters). Visible only to Super Admins, not to the submitter.",
+  );
+  const actionStatusNode = document.createElement("p");
+  actionStatusNode.className = "review-action-status";
+  actionStatusNode.setAttribute("role", "status");
+  form.append(feedbackField.wrapper);
+  const buttons = [];
+  for (const [value, label, className] of [
+    ["approve", "Recommend approval", "button-primary"],
+    ["reject", "Recommend not approved", "button-secondary"],
+  ]) {
+    const button = document.createElement("button");
+    button.type = "submit";
+    button.name = "recommendation";
+    button.value = value;
+    button.className = `button ${className} button-small`;
+    button.textContent = label;
+    buttons.push(button);
+    form.append(button);
+  }
+  form.append(actionStatusNode);
+  bindReviewerActions(form, submission, buttons, actionStatusNode, ADMIN_RECOMMENDATIONS, "admin");
+  return form;
 }
 
-function renderSubmission(submission) {
-  const card = document.createElement("article");
-  card.className = "review-card";
-  card.dataset.submissionId = submission.id;
-  const top = document.createElement("div");
-  top.className = "review-card-heading";
+function buildSuperAdminActions(submission) {
+  const container = document.createDocumentFragment();
+
+  const history = document.createElement("section");
+  history.className = "review-recommendations";
+  const heading = document.createElement("h4");
+  heading.textContent = "Submission history";
+  const historyContent = document.createElement("div");
+  history.append(heading, historyContent);
+  container.append(history);
+
+  void loadSubmissionHistory(submission, historyContent).catch((error) => {
+    const problem = document.createElement("p");
+    problem.className = "is-error";
+    problem.textContent = explainError(error);
+    historyContent.replaceChildren(problem);
+  });
+
+  const switcher = document.createElement("fieldset");
+  switcher.className = "review-workflow-switch";
+  const legend = document.createElement("legend");
+  legend.textContent = "Choose review workflow";
+  const optionsRow = document.createElement("div");
+  optionsRow.className = "review-workflow-options";
+
+  const radioName = `review-workflow-${submission.id}`;
+  const makeRadio = (value, labelText, checked) => {
+    const label = document.createElement("label");
+    label.className = "review-workflow-option";
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = radioName;
+    input.value = value;
+    input.checked = checked;
+    label.append(input, document.createTextNode(labelText));
+    return { label, input };
+  };
+
+  const changesOption = makeRadio("request_changes", "Request changes", true);
+  const decisionOption = makeRadio("decision", "Approve / Reject", false);
+  optionsRow.append(changesOption.label, decisionOption.label);
+  switcher.append(legend, optionsRow);
+  container.append(switcher);
+
+  const changesForm = document.createElement("form");
+  changesForm.className = "review-action-form review-recommendation-form";
+  const changesField = makeField(
+    "Feedback for submitter",
+    `review-feedback-${submission.id}`,
+    "textarea",
+    2000,
+    "Required (1–2,000 characters). Explain what the submitter should update before resubmitting.",
+  );
+  const changesStatus = document.createElement("p");
+  changesStatus.className = "review-action-status";
+  changesStatus.setAttribute("role", "status");
+  const requestChangesBtn = document.createElement("button");
+  requestChangesBtn.type = "submit";
+  requestChangesBtn.name = "recommendation";
+  requestChangesBtn.value = "request_changes";
+  requestChangesBtn.className = "button button-primary button-small";
+  requestChangesBtn.textContent = "Request changes";
+  changesForm.append(changesField.wrapper, requestChangesBtn, changesStatus);
+  bindReviewerActions(changesForm, submission, [requestChangesBtn], changesStatus, new Set(["request_changes"]), "super_admin");
+
+  const finalForm = document.createElement("form");
+  finalForm.className = "review-action-form review-final-form";
+  finalForm.hidden = true;
+  const finalField = makeField(
+    "Final decision note for submitter",
+    `final-feedback-${submission.id}`,
+    "textarea",
+    2000,
+    "Required for either final decision (1–2,000 characters).",
+  );
+  const decisionStatus = document.createElement("p");
+  decisionStatus.className = "review-action-status";
+  decisionStatus.setAttribute("role", "status");
+  const approve = document.createElement("button");
+  approve.type = "submit";
+  approve.value = "approve";
+  approve.className = "button button-primary button-small";
+  approve.textContent = "Approve game";
+  const reject = document.createElement("button");
+  reject.type = "submit";
+  reject.value = "reject";
+  reject.className = "button button-secondary button-small";
+  reject.textContent = "Reject game";
+  finalForm.append(finalField.wrapper, approve, reject, decisionStatus);
+  bindApproval(finalForm, submission, [approve, reject], decisionStatus);
+
+  const syncWorkflow = () => {
+    const isDecision = decisionOption.input.checked;
+    changesForm.hidden = isDecision;
+    finalForm.hidden = !isDecision;
+  };
+  changesOption.input.addEventListener("change", syncWorkflow);
+  decisionOption.input.addEventListener("change", syncWorkflow);
+
+  container.append(changesForm, finalForm);
+  return container;
+}
+
+function buildApprovedActions(submission) {
+  const container = document.createDocumentFragment();
+
+  const history = document.createElement("section");
+  history.className = "review-recommendations";
+  const heading = document.createElement("h4");
+  heading.textContent = "Submission history";
+  const historyContent = document.createElement("div");
+  history.append(heading, historyContent);
+  container.append(history);
+
+  void loadSubmissionHistory(submission, historyContent).catch((error) => {
+    const problem = document.createElement("p");
+    problem.className = "is-error";
+    problem.textContent = explainError(error);
+    historyContent.replaceChildren(problem);
+  });
+
+  if (submission.status === "approved") {
+    const form = document.createElement("div");
+    form.className = "review-action-form review-implemented-form";
+    const implementedButton = document.createElement("button");
+    implementedButton.type = "button";
+    implementedButton.className = "button button-primary button-small";
+    implementedButton.textContent = "Implemented";
+    const statusNode = document.createElement("p");
+    statusNode.className = "review-action-status";
+    statusNode.setAttribute("role", "status");
+    implementedButton.addEventListener("click", async () => {
+      if (implementedButton.disabled) return;
+      implementedButton.disabled = true;
+      actionStatus(statusNode, "Marking as implemented…");
+      try {
+        await markSubmissionImplemented(submission);
+        actionSummary.textContent = `Marked “${submission.title}” as implemented.`;
+        actionSummary.hidden = false;
+        await refreshQueue();
+      } catch (error) {
+        implementedButton.disabled = false;
+        actionStatus(statusNode, explainError(error), true);
+      }
+    });
+    form.append(implementedButton, statusNode);
+    container.append(form);
+  }
+
+  return container;
+}
+
+function renderSubmissionDetail(submission, ownGeneration) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "review-dialog-inner";
+  wrapper.dataset.submissionId = submission.id;
+
+  const header = document.createElement("div");
+  header.className = "review-dialog-header";
+  const titleGroup = document.createElement("div");
+  titleGroup.className = "review-dialog-title-group";
   const title = document.createElement("h3");
+  title.id = "review-dialog-title";
   title.textContent = submission.title;
+  const meta = document.createElement("div");
+  meta.className = "review-dialog-meta";
   const status = document.createElement("span");
   status.className = `submission-status submission-status-${submission.status}`;
   status.textContent = statusLabel(submission.status);
-  top.append(title, status);
+  const creator = document.createElement("span");
+  creator.textContent = `By ${resolveCreatorLabel(submission)}`;
   const timestamp = document.createElement("time");
-  timestamp.className = "project-modified";
   timestamp.dateTime = submission.created_at;
   timestamp.textContent = `Submitted ${dateLabel(submission.created_at)}`;
+  meta.append(status, creator, timestamp);
+  titleGroup.append(title, meta);
+
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "button button-secondary button-small review-dialog-close";
+  closeBtn.textContent = "Close";
+  closeBtn.addEventListener("click", closeDetailDialog);
+  header.append(titleGroup, closeBtn);
+
   const body = document.createElement("div");
   body.className = "review-card-body";
+  const cover = document.createElement("img");
+  cover.className = "review-cover";
+  attachCoverImage(cover, submission, ownGeneration);
+  body.append(cover);
   addDetail(body, "Description", submission.description);
   addDetail(body, "Controls", submission.controls);
-  if (submission.cover_image_path) {
-    const coverStatus = document.createElement("p");
-    coverStatus.className = "review-cover-status";
-    coverStatus.textContent = "Loading private cover image…";
-    body.prepend(coverStatus);
-    void loadCover(submission, body).then(() => coverStatus.remove()).catch(() => {
-      coverStatus.textContent = "The private cover image could not be loaded.";
-      coverStatus.classList.add("is-error");
-    });
-  }
+  addDetail(body, "Last updated", dateLabel(submission.updated_at));
+
   const source = document.createElement("details");
   source.className = "review-source";
   const sourceSummary = document.createElement("summary");
@@ -253,86 +582,143 @@ function renderSubmission(submission) {
   code.setAttribute("aria-label", `Read-only source code for ${submission.title}`);
   code.textContent = submission.source_code;
   source.append(sourceSummary, code);
+
   const actions = document.createElement("div");
   actions.className = "review-action-panel";
-  const feedbackField = makeField(
-    "Recommendation feedback to the student",
-    `review-feedback-${submission.id}`,
-    "textarea",
-    2000,
-    "Write a clear, helpful note (1–2,000 characters).",
-  );
-  const actionStatusNode = document.createElement("p");
-  actionStatusNode.className = "review-action-status";
-  actionStatusNode.setAttribute("role", "status");
-
-  {
-    const form = document.createElement("form");
-    form.className = "review-action-form review-recommendation-form";
-    form.append(feedbackField.wrapper);
-    const buttons = [];
-    for (const [value, label, className] of [
-      ["approve", "Recommend approval", "button-primary"],
-      ["request_changes", "Request changes", "button-secondary"],
-      ["reject", "Recommend not approved", "button-secondary"],
-    ]) {
-      const button = document.createElement("button");
-      button.type = "submit";
-      button.name = "recommendation";
-      button.value = value;
-      button.className = `button ${className} button-small`;
-      button.textContent = label;
-      buttons.push(button);
-      form.append(button);
-    }
-    form.append(actionStatusNode);
-    bindReviewerActions(form, submission, buttons, actionStatusNode);
-    actions.append(form);
-  }
   if (activeRole === "super_admin") {
-    const history = document.createElement("section");
-    history.className = "review-recommendations";
-    const heading = document.createElement("h4");
-    heading.textContent = "Admin recommendations";
-    const historyContent = document.createElement("div");
-    history.append(heading, historyContent);
-    const finalForm = document.createElement("form");
-    finalForm.className = "review-action-form review-final-form";
-    const finalField = makeField("Final decision note to the student", `final-feedback-${submission.id}`, "textarea", 2000, "Required for either final decision (1–2,000 characters).");
-    const decisionStatus = document.createElement("p");
-    decisionStatus.className = "review-action-status";
-    decisionStatus.setAttribute("role", "status");
-    finalForm.append(finalField.wrapper);
-    const approve = document.createElement("button");
-    approve.type = "submit";
-    approve.value = "approve";
-    approve.className = "button button-primary button-small";
-    approve.textContent = "Approve game";
-    const reject = document.createElement("button");
-    reject.type = "submit";
-    reject.value = "reject";
-    reject.className = "button button-secondary button-small";
-    reject.textContent = "Reject game";
-    finalForm.append(approve, reject, decisionStatus);
-    bindApproval(finalForm, submission, [...finalForm.querySelectorAll("button")], decisionStatus);
-    actions.append(history, finalForm);
-    void loadRecommendationHistory(submission, historyContent).catch((error) => {
-      const problem = document.createElement("p");
-      problem.className = "is-error";
-      problem.textContent = explainError(error);
-      historyContent.replaceChildren(problem);
-    });
+    actions.append(APPROVED_STATUSES.includes(submission.status)
+      ? buildApprovedActions(submission)
+      : buildSuperAdminActions(submission));
+  } else if (activeRole === "admin") {
+    actions.append(buildAdminActions(submission));
   }
-  card.append(top, timestamp, body, source, actions);
+
+  wrapper.append(header, body, source, actions);
+  return wrapper;
+}
+
+function openSubmissionDetail(submission, trigger) {
+  const dialog = ensureDialog();
+  activeSubmissionId = submission.id;
+  if (trigger) activeTrigger = trigger;
+  dialog.replaceChildren(renderSubmissionDetail(submission, generation));
+  if (typeof dialog.showModal === "function") {
+    if (!dialog.open) dialog.showModal();
+  } else {
+    dialog.setAttribute("open", "");
+  }
+}
+
+function renderSubmissionCard(submission, ownGeneration) {
+  const card = document.createElement("article");
+  card.className = "review-card";
+  card.dataset.submissionId = submission.id;
+
+  const trigger = document.createElement("button");
+  trigger.type = "button";
+  trigger.className = "review-card-trigger";
+  trigger.setAttribute("aria-label", `Review ${submission.title}`);
+
+  const coverWrap = document.createElement("div");
+  coverWrap.className = "review-card-cover";
+  const cover = document.createElement("img");
+  cover.loading = "lazy";
+  attachCoverImage(cover, submission, ownGeneration);
+  coverWrap.append(cover);
+
+  const cardContent = document.createElement("div");
+  cardContent.className = "review-card-content";
+
+  const top = document.createElement("div");
+  top.className = "review-card-heading";
+  const title = document.createElement("h3");
+  title.textContent = submission.title;
+  const status = document.createElement("span");
+  status.className = `submission-status submission-status-${submission.status}`;
+  status.textContent = statusLabel(submission.status);
+  top.append(title, status);
+
+  const creator = document.createElement("p");
+  creator.className = "review-card-creator";
+  creator.textContent = `By ${resolveCreatorLabel(submission)}`;
+
+  const summary = document.createElement("p");
+  summary.className = "review-card-summary";
+  summary.textContent = summarizeDescription(submission.description);
+
+  const timestamp = document.createElement("time");
+  timestamp.dateTime = submission.created_at;
+  timestamp.textContent = `Submitted ${dateLabel(submission.created_at)}`;
+
+  cardContent.append(top, creator, summary, timestamp);
+  trigger.append(coverWrap, cardContent);
+  trigger.addEventListener("click", () => openSubmissionDetail(submission, trigger));
+  card.append(trigger);
   return card;
+}
+
+async function refreshApprovedSection(ownGeneration) {
+  if (!approvedSection || !approvedList) return [];
+  if (activeRole !== "super_admin") {
+    approvedSection.hidden = true;
+    approvedList.replaceChildren();
+    return [];
+  }
+  approvedSection.hidden = false;
+  approvedList.replaceChildren();
+  if (approvedMessage) {
+    approvedMessage.hidden = false;
+    approvedMessage.classList.remove("is-error");
+    approvedMessage.textContent = "Loading approved submissions…";
+  }
+  try {
+    let result = await supabase.from("game_submissions")
+      .select(`${QUEUE_COLUMNS},cover_image_path`)
+      .in("status", APPROVED_STATUSES)
+      .order("updated_at", { ascending: false });
+    if (result.error && isMissingCoverImageColumn(result.error)) {
+      result = await supabase.from("game_submissions")
+        .select(QUEUE_COLUMNS)
+        .in("status", APPROVED_STATUSES)
+        .order("updated_at", { ascending: false });
+    }
+    const { data, error } = result;
+    if (error) throw error;
+    if (ownGeneration !== generation) return [];
+    const approved = data || [];
+    if (approvedCount) {
+      approvedCount.textContent = `${approved.length} ${approved.length === 1 ? "approved game" : "approved games"}`;
+    }
+    if (!approved.length) {
+      if (approvedMessage) approvedMessage.textContent = "No approved submissions yet.";
+      return [];
+    }
+    await loadCreatorUsernames(approved);
+    if (ownGeneration !== generation) return [];
+    if (approvedMessage) approvedMessage.hidden = true;
+    for (const submission of approved) approvedList.append(renderSubmissionCard(submission, ownGeneration));
+    return approved;
+  } catch (error) {
+    if (ownGeneration !== generation) return [];
+    if (approvedMessage) {
+      approvedMessage.hidden = false;
+      approvedMessage.classList.add("is-error");
+      approvedMessage.textContent = explainQueueLoadError(error);
+    }
+    if (approvedCount) approvedCount.textContent = "Approved submissions could not be loaded";
+    return [];
+  }
 }
 
 async function refreshQueue() {
   const ownGeneration = ++generation;
+  coverUrlCache = new Map();
   list.replaceChildren();
   message.hidden = false;
   message.classList.remove("is-error");
   message.textContent = "Loading open submissions…";
+  const approvedPromise = refreshApprovedSection(ownGeneration);
+  let openSubmissions = [];
   try {
     let result = await supabase.from("game_submissions")
       .select(`${QUEUE_COLUMNS},cover_image_path`)
@@ -347,19 +733,30 @@ async function refreshQueue() {
     const { data, error } = result;
     if (error) throw error;
     if (ownGeneration !== generation) return;
-    const submissions = data || [];
-    count.textContent = `${submissions.length} ${submissions.length === 1 ? "submission" : "submissions"} awaiting a decision`;
-    if (!submissions.length) {
+    openSubmissions = data || [];
+    currentSubmissions = openSubmissions;
+    count.textContent = `${openSubmissions.length} ${openSubmissions.length === 1 ? "submission" : "submissions"} awaiting a decision`;
+    if (!openSubmissions.length) {
       message.textContent = "There are no open submissions right now.";
-      return;
+    } else {
+      await loadCreatorUsernames(openSubmissions);
+      if (ownGeneration !== generation) return;
+      message.hidden = true;
+      for (const submission of openSubmissions) list.append(renderSubmissionCard(submission, ownGeneration));
     }
-    message.hidden = true;
-    for (const submission of submissions) list.append(renderSubmission(submission));
   } catch (error) {
     if (ownGeneration !== generation) return;
     message.classList.add("is-error");
     message.textContent = explainQueueLoadError(error);
     count.textContent = "The review queue could not be loaded";
+  }
+  const approvedSubmissions = await approvedPromise;
+  if (ownGeneration !== generation) return;
+  if (activeSubmissionId) {
+    const updated = openSubmissions.find((item) => item.id === activeSubmissionId)
+      || approvedSubmissions.find((item) => item.id === activeSubmissionId);
+    if (updated) openSubmissionDetail(updated, null);
+    else closeDetailDialog();
   }
 }
 
@@ -367,8 +764,13 @@ async function loadRole(session) {
   const ownRoleGeneration = ++roleGeneration;
   activeSession = session;
   activeRole = null;
+  currentSubmissions = [];
+  creatorUsernames = new Map();
   generation++;
+  closeDetailDialog();
   list.replaceChildren();
+  if (approvedSection) approvedSection.hidden = true;
+  if (approvedList) approvedList.replaceChildren();
   count.textContent = "";
   message.hidden = true;
   if (session?.user?.id) setAccess("Checking reviewer permissions…");

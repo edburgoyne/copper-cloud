@@ -178,3 +178,14 @@ if (["home", "games", "play"].includes(page)) {
     }
   });
 }
+
+// Temporary shared under-construction notice (UI-001).
+// Remove this block and .site-construction-notice in site-assets/styles.css to retire it globally.
+if (page !== "submission-review") {
+  const noticeHost = document.querySelector(".site-footer") || document.body;
+  if (noticeHost && typeof noticeHost.append === "function") {
+    const notice = element("p", "site-construction-notice", "Site under construction — pardon our bugs while we keep building Copper Cloud.");
+    notice.setAttribute("role", "note");
+    noticeHost.append(notice);
+  }
+}

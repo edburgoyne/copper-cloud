@@ -24,11 +24,12 @@ const statusLabels = {
   submitted: "Waiting for review",
   changes_requested: "Changes requested",
   approved: "Approved",
+  // 'implemented' is internal Super Admin tracking; submitters always see it as approved.
+  implemented: "Approved",
   rejected: "Not approved",
 };
+// Official Super Admin feedback only; internal recommendations are never returned to submitters.
 const eventLabels = {
-  approval_recommended: "A reviewer recommended approval",
-  rejection_recommended: "A reviewer recommended not approving this game",
   changes_requested: "A reviewer requested changes",
   approved: "Your game was approved",
   rejected: "Your game was not approved",
@@ -239,8 +240,7 @@ async function refreshFormSubmissionAction(projectId = selectedProjectId, { show
     existingCoverPath = linked?.cover_image_path || null;
     const action = applyFormSubmissionAction(linked?.status ?? null);
     if (showStatusMessage) {
-      if (linked?.status === "approved") setMessage("This project’s submission is approved and finalized.");
-      else if (linked && action.disabled) setMessage("This game’s submission status is unfamiliar. Reload the page before submitting.", true);
+      if (linked && action.disabled) setMessage("This game’s submission status is unfamiliar. Reload the page before submitting.", true);
       else if (linked) setMessage("Resubmitting replaces the snapshot and preserves its review history.");
       else setMessage("");
     }
@@ -335,7 +335,7 @@ function renderSubmission(submission, generation) {
   const title = document.createElement("h3");
   title.textContent = submission.title;
   const status = document.createElement("span");
-  status.className = `submission-status submission-status-${submission.status}`;
+  status.className = `submission-status submission-status-${submission.status === "implemented" ? "approved" : submission.status}`;
   status.textContent = statusLabel(submission.status);
   heading.append(title, status);
   const date = document.createElement("time");
@@ -360,7 +360,7 @@ function renderSubmission(submission, generation) {
     content.prepend(cover);
     void signedCoverUrl(supabase, submission.cover_image_path).then((url) => { if (url) cover.src = url; else cover.remove(); }).catch(() => cover.remove());
   }
-  if (["submitted", "changes_requested", "rejected"].includes(submission.status)) {
+  if (["submitted", "changes_requested", "rejected", "approved", "implemented"].includes(submission.status)) {
     const note = document.createElement("p");
     note.textContent = submission.source_project_id
       ? "To resubmit, select the linked saved game from My Games. The latest saved version will replace this submission."
@@ -434,7 +434,7 @@ async function handleSubmit(event) {
         setMessage(friendlyLookupError(error), true);
         return;
       }
-      if (linked?.status === "approved") throw new Error("This project’s submission is approved and finalized.");
+      // Every known status, including approved and implemented, can be resubmitted (returns to 'submitted').
       if (linked && getSubmissionAction(linked.status).disabled) {
         applyFormSubmissionAction(null, { lookupFailed: true });
         setMessage("This game’s submission status is unfamiliar. Reload the page before submitting.", true);

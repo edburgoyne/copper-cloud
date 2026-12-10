@@ -6,7 +6,10 @@ const SUBMISSION_ACTIONS = {
   submitted: { projectLabel: "Update / Resubmit", formLabel: "Update / Resubmit", disabled: false },
   changes_requested: { projectLabel: "Revise and Resubmit", formLabel: "Revise and Resubmit", disabled: false },
   rejected: { projectLabel: "Revise and Resubmit", formLabel: "Revise and Resubmit", disabled: false },
-  approved: { projectLabel: "Approved", formLabel: "Approved — resubmission unavailable", disabled: true },
+  // Approved and implemented games can be resubmitted; they return to the review queue.
+  // Resubmission never changes the published arcade.
+  approved: { projectLabel: "Update / Resubmit", formLabel: "Update / Resubmit", disabled: false },
+  implemented: { projectLabel: "Update / Resubmit", formLabel: "Update / Resubmit", disabled: false },
 };
 const NO_SUBMISSION_ACTION = { projectLabel: "Submit Game", formLabel: "Submit for review", disabled: false };
 const UNAVAILABLE_SUBMISSION_ACTION = { projectLabel: "Submission status unavailable", formLabel: "Submission status unavailable", disabled: true };
@@ -57,8 +60,8 @@ export function friendlySubmissionError(error) {
   if (/already have three open|three open game submissions/.test(message)) {
     return "You already have 3 games waiting for review. Wait for a decision or update one before submitting another.";
   }
-  if (/approved and finalized|approved submissions are finalized/.test(message)) {
-    return "This game is approved, so it can't be resubmitted.";
+  if (/cannot be resubmitted|approved and finalized|approved submissions are finalized/.test(message)) {
+    return "This game can't be resubmitted right now. Reload the page and try again.";
   }
   if (/submission changed; refresh/.test(message)) {
     return "This submission changed since you opened the form. Reload the page and try again.";
