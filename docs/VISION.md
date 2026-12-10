@@ -14,7 +14,7 @@ Copper Cloud should be:
 - **Simple:** The interface should be approachable without sacrificing useful functionality.
 - **Safe:** User data, submitted code, and administrative permissions must be handled carefully.
 
-**Live website:** https://copper-cloud.pages.dev/
+**Live website:** https://copper-cloud.pages.dev/ and https://edburgoyne.github.io/copper-cloud/
 
 ## 2. Core Product Areas
 
@@ -91,14 +91,17 @@ The submission lifecycle uses these statuses:
 |---|---|
 | `submitted` | Awaiting review |
 | `changes_requested` | The Super Admin has requested revisions |
-| `approved` | Final approval; finalized and cannot be resubmitted |
+| `approved` | Approved by Super Admin; awaiting manual publishing |
+| `implemented` | Manually added to the arcade by Super Admin; retained for code reference. Internal to Super Admins; submitters see it as `approved` |
 | `rejected` | Not approved; the creator may still resubmit a revised saved version |
 
-Students may resubmit a saved project into its existing submission when the status is `submitted`, `changes_requested`, or `rejected`.
+Users may resubmit a saved project into its existing submission regardless of whether its current status is `submitted`, `changes_requested`, `rejected`, `approved`, or `implemented`.
 
-Resubmission retains the original submission ID, overwrites the current snapshot in place, and preserves review history, including earlier rejection feedback. Resubmitting returns the status to `submitted`.
+If the saved project is in `submitted`, `approved`, or `implemented`, upon resubmission, the card is taken out of the super admin's approved list, and goes back to under review. If rejected/deleted, the status goes back to it's original status and the project card returns to the super admin's approved list.
 
-Approved submissions are finalized: they cannot be resubmitted until a separate update process is defined.
+Resubmission retains the original submission ID, overwrites the current snapshot in place, and preserves review history, including earlier approval, implementation, or rejection feedback. Resubmitting returns the status to `submitted`, moving an `approved` or `implemented` game back into the review queue.
+
+Deleting a submission does not delete the original saved game. It does remove it from admin and super admin queues
 
 ### Review and Administration
 
@@ -114,10 +117,9 @@ Copper Cloud has three primary permission levels:
 - Views submissions and their details.
 - Reviews source code and game information.
 - Recommends approval or rejection.
-- Includes a message explaining the recommendation.
-- Can view internal reviewer recommendations.
+- Includes a required internal message explaining the recommendation.
 
-Admin recommendations are internal. They are not official decisions and must not be visible to students.
+Admin recommendations and submission history are internal to Super Admins. They are not official decisions and must not be visible to students or other Admins.
 
 **Super Admin**
 - Views submissions and internal recommendations.
@@ -164,7 +166,7 @@ Copper Cloud development follows these general priorities:
 5. **Visual design:** Improve the appearance and responsiveness of the frontend after functionality is stable.
 6. **Compatibility:** Investigate and improve differences between the experimental Game Studio runtime and published Pygbag games.
 
-A consistent under-construction notice should appear at the bottom of every page until the project owner decides to remove it.
+A consistent under-construction notice should appear at the bottom of every user-facing page until the project owner decides to remove it.
 
 Published games should not display unnecessary leave-page confirmation dialogs. The editor may warn users when leaving would discard unsaved changes.
 

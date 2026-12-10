@@ -3,25 +3,31 @@
 <body>
   <pre id="results">RUNNING</pre>
   <section id="review-access-message" hidden></section>
-  <section id="review-content" hidden><span id="review-count"></span><p id="review-action-summary" hidden></p><p id="review-message" hidden></p><div id="review-list"></div></section>
+  <section id="review-content" hidden>
+    <span id="review-count"></span><p id="review-action-summary" hidden></p><p id="review-message" hidden></p><div id="review-list"></div>
+    <div id="review-approved-section" hidden><p id="review-approved-count"></p><p id="review-approved-message" hidden></p><div id="review-approved-list"></div></div>
+  </section>
   <script>
+    const now = () => new Date().toISOString();
     const fake = {
       session: { user: { id: "admin-1" } }, roleById: { "admin-1": "admin", "super-1": "super_admin", "super-2": "super_admin", "student-1": "player" },
-      submissions: [{ id: "submission-1", user_id: "student-1", title: "Read-only test", description: "A small game", controls: "Arrow keys", source_code: "print('safe source')", status: "submitted", created_at: new Date().toISOString(), updated_at: new Date().toISOString() }],
-      events: [{ event_type: "approval_recommended", details: { feedback: "Looks good." }, created_at: new Date().toISOString() }], calls: [], listeners: [],
-      coverColumnMissing: true, queueFailure: null, selections: [],
+      submissions: [
+        { id: "submission-1", user_id: "student-1", title: "Read-only test", description: "A small game", controls: "Arrow keys", source_code: "print('safe source')", status: "submitted", created_at: now(), updated_at: now() },
+        { id: "approved-1", user_id: "student-1", title: "Approved test", description: "Done", controls: "Space", source_code: "print('approved')", status: "approved", created_at: now(), updated_at: now() },
+      ],
+      events: [{ event_type: "approval_recommended", details: { feedback: "Looks good." }, created_at: now() }], calls: [], listeners: [],
+      coverColumnMissing: true, queueFailure: null, selections: [], eventReads: 0,
       auth: {
         getSession: async () => ({ data: { session: fake.session }, error: null }),
         onAuthStateChange: (callback) => { fake.listeners.push(callback); return { data: { subscription: { unsubscribe() {} } } }; },
       },
       rpc: async (name, args) => {
         fake.calls.push({ name, args });
+        if (name === "get_submission_creator_usernames") return { data: args.p_user_ids.filter((id) => id === "student-1").map((id) => ({ user_id: id, username: "PixelPilot" })), error: null };
         const row = fake.submissions.find((item) => item.id === args.p_submission_id);
-        if (row && name === "review_submission") {
-          row.status = args.p_recommendation === "request_changes" ? "changes_requested" : "submitted";
-          fake.events.unshift({ event_type: args.p_recommendation === "approve" ? "approval_recommended" : args.p_recommendation === "reject" ? "rejection_recommended" : "changes_requested", details: { feedback: args.p_feedback }, created_at: new Date().toISOString() });
-        }
-        if (row && name === "decide_submission") row.status = args.p_decision === "approve" ? "approved" : "rejected";
+        if (row && name === "review_submission") fake.events.unshift({ event_type: args.p_recommendation === "approve" ? "approval_recommended" : "rejection_recommended", details: { feedback: args.p_feedback }, created_at: now() });
+        if (row && name === "decide_submission") row.status = { approve: "approved", reject: "rejected", request_changes: "changes_requested" }[args.p_decision];
+        if (row && name === "mark_submission_implemented") row.status = "implemented";
         return { data: null, error: null };
       },
       from(table) {
@@ -34,12 +40,13 @@
             if (table === "game_submissions" && query.columns.includes("cover_image_path") && fake.coverColumnMissing) {
               return Promise.resolve({ data: null, error: { message: "column game_submissions.cover_image_path does not exist" } });
             }
-            if (table === "game_submissions" && fake.queueFailure) {
+            if (table === "game_submissions" && fake.queueFailure && filters.status.includes("submitted")) {
               const error = fake.queueFailure; fake.queueFailure = null;
               return Promise.resolve({ data: null, error });
             }
-            const source = table === "profiles" ? [{ id: filters.id, role: fake.roleById[filters.id], username: "Test Reviewer" }] : table === "submission_events" ? fake.events : fake.submissions.filter((item) => filters.status.includes(item.status));
-            return Promise.resolve({ data: source, error: null });
+            if (table === "submission_events") fake.eventReads++;
+            const source = table === "submission_events" ? fake.events : fake.submissions.filter((item) => filters.status.includes(item.status));
+            return Promise.resolve({ data: source.map((item) => ({ ...item })), error: null });
           },
           maybeSingle() { return Promise.resolve({ data: { id: filters.id, role: fake.roleById[filters.id] }, error: null }); },
         };
@@ -55,69 +62,87 @@
     const output = document.querySelector("#results"), results = [], fake = window.__reviewFake;
     const assert = (ok, label) => { if (!ok) throw new Error(label); results.push(`PASS ${label}`); };
     const waitFor = async (test, label) => { const end = Date.now() + 5000; while (Date.now() < end) { if (await test()) return; await new Promise((r) => setTimeout(r, 20)); } throw new Error(`Timed out: ${label}`); };
+    const dialog = () => document.querySelector("#review-detail-dialog");
+    const signIn = (id) => { fake.session = { user: { id } }; for (const callback of fake.listeners) callback("SIGNED_IN", fake.session); };
+    const openCard = (listSelector, id) => document.querySelector(`${listSelector} .review-card[data-submission-id="${id}"] .review-card-trigger`).click();
+    const withConfirm = (fn) => { const original = window.confirm; window.confirm = () => true; try { fn(); } finally { window.confirm = original; } };
     try {
       await import("../site-assets/review-submissions.js");
-      await waitFor(() => document.querySelector(".review-card"), "admin review card");
+
+      // Admin: open queue only, internal recommendations, no history or final actions.
+      await waitFor(() => document.querySelector("#review-list .review-card"), "admin review card");
       assert(fake.selections.includes("id,user_id,title,description,controls,source_code,status,created_at,updated_at,cover_image_path") && fake.selections.includes("id,user_id,title,description,controls,source_code,status,created_at,updated_at"), "queue retries without optional cover_image_path when the deployed schema lacks it");
-      assert(document.querySelector("#review-message").textContent !== "There are no open submissions right now.", "open submissions load after optional cover column fallback");
-      const card = document.querySelector(".review-card");
-      assert(card.querySelector(".review-code").textContent === "print('safe source')" && !card.querySelector(".review-code").isContentEditable, "submission source is rendered read-only");
-      assert(card.querySelector("button").textContent === "Recommend approval" && ![...card.querySelectorAll("button")].some((b) => b.textContent === "Approve game"), "admin can recommend but cannot make final approval");
-      card.querySelector("textarea").value = "Ready for super-admin approval.";
-      card.querySelector('button[value="approve"]').click();
+      assert(document.querySelector("#review-list .review-card-creator").textContent === "By PixelPilot", "creator username comes from the reviewer-only RPC");
+      assert(!fake.calls.some((call) => call.name === "get_submission_creator_usernames" && call.args.p_user_ids.length !== 1), "username lookup sends distinct submitter IDs");
+      assert(document.querySelector("#review-approved-section").hidden && !document.querySelector("#review-approved-list .review-card"), "admin does not see the Approved section");
+      openCard("#review-list", "submission-1");
+      await waitFor(() => dialog()?.open, "admin detail dialog");
+      assert(dialog().querySelector(".review-code").textContent === "print('safe source')" && !dialog().querySelector(".review-code").isContentEditable, "submission source is rendered read-only");
+      const adminValues = [...dialog().querySelectorAll("button[type=submit]")].map((b) => b.value).sort().join(",");
+      assert(adminValues === "approve,reject" && !dialog().textContent.includes("Approve game") && !dialog().textContent.includes("Request changes"), "admin can only recommend approval or rejection");
+      assert(!dialog().textContent.includes("Submission history") && fake.eventReads === 0, "admin does not see or query submission history");
+      dialog().querySelector("textarea").value = "Ready for super-admin approval.";
+      dialog().querySelector('button[value="approve"]').click();
       await waitFor(() => fake.calls.some((call) => call.name === "review_submission"), "recommendation RPC");
       const recommendation = fake.calls.find((call) => call.name === "review_submission");
       assert(recommendation.args.p_submission_id === "submission-1" && recommendation.args.p_recommendation === "approve" && recommendation.args.p_feedback === "Ready for super-admin approval.", "admin recommendation sends validated feedback and exact RPC arguments");
 
-      fake.session = { user: { id: "super-1" } };
-      for (const callback of fake.listeners) callback("SIGNED_IN", fake.session);
-      await waitFor(() => document.querySelector(".review-history") && document.querySelector(".review-final-form button[value=approve]"), "super-admin final decision controls");
-      const superCard = document.querySelector(".review-card");
-      assert(superCard.textContent.includes("Looks good.") && superCard.querySelector('.review-recommendation-form button[value="approve"]').textContent === "Recommend approval" && superCard.querySelector('.review-final-form button[value="approve"]').textContent === "Approve game", "super-admin sees recommendation history and clearly distinct recommendation and final approval actions");
-      const recommendField = superCard.querySelector(".review-recommendation-form textarea");
-      recommendField.value = "Please add a clearer start screen.";
-      superCard.querySelector('button[value="request_changes"]').click();
-      await waitFor(() => fake.calls.some((call) => call.name === "review_submission" && call.args.p_recommendation === "request_changes" && call.args.p_feedback === "Please add a clearer start screen."), "super-admin request changes RPC");
-      assert(fake.calls.some((call) => call.name === "review_submission" && call.args.p_recommendation === "request_changes"), "super-admin can use regular reviewer actions");
-      await waitFor(() => document.querySelector(".review-card .review-final-form"), "refreshed super-admin card after recommendation");
-      const approveCard = [...document.querySelectorAll(".review-card")].find((item) => item.dataset.submissionId === "submission-1");
-      approveCard.querySelector(".review-final-form textarea").value = "Approved for manual repository addition.";
-      const confirmOriginal = window.confirm; window.confirm = () => true;
-      try { approveCard.querySelector('.review-final-form button[value="approve"]').click(); } finally { window.confirm = confirmOriginal; }
-      await waitFor(() => fake.calls.some((call) => call.name === "decide_submission"), "final approval RPC");
-      const decision = fake.calls.find((call) => call.name === "decide_submission");
-      assert(decision.args.p_submission_id === "submission-1" && decision.args.p_decision === "approve" && decision.args.p_feedback === "Approved for manual repository addition.", "super-admin approval sends required feedback and approved decision");
-      assert(!fake.calls.some((call) => call.name.toLowerCase().includes("publish") || call.name.toLowerCase().includes("game_add")), "approval does not publish or add a game");
+      // Super Admin: history, request changes via decide_submission, then approve.
+      signIn("super-1");
+      await waitFor(() => document.querySelector("#review-list .review-card") && document.querySelector("#review-approved-list .review-card"), "super-admin queue and approved section");
+      openCard("#review-list", "submission-1");
+      await waitFor(() => dialog()?.open && dialog().querySelector(".review-history"), "super-admin history");
+      assert(dialog().textContent.includes("Looks good.") && dialog().textContent.includes("Admin recommended approval"), "super-admin sees internal recommendation history");
+      assert(!dialog().querySelector('button[value="approve"]:not(.review-final-form button)'), "super-admin UI has no recommendation controls");
+      assert(dialog().querySelector(".review-final-form").hidden && !dialog().querySelector(".review-recommendation-form").hidden, "only one super-admin workflow is visible at a time");
+      dialog().querySelector(".review-recommendation-form textarea").value = "Please add a clearer start screen.";
+      dialog().querySelector('button[value="request_changes"]').click();
+      await waitFor(() => fake.calls.some((call) => call.name === "decide_submission" && call.args.p_decision === "request_changes"), "super-admin request changes RPC");
+      assert(fake.calls.find((call) => call.args?.p_decision === "request_changes").args.p_feedback === "Please add a clearer start screen." && !fake.calls.some((call) => call.name === "review_submission" && call.args.p_recommendation === "request_changes"), "super-admin change requests are official decisions, not recommendations");
+      await waitFor(() => dialog()?.open && dialog().querySelector(".review-final-form"), "refreshed super-admin dialog");
+      const decisionRadio = dialog().querySelector('input[value="decision"]');
+      decisionRadio.checked = true; decisionRadio.dispatchEvent(new Event("change"));
+      assert(!dialog().querySelector(".review-final-form").hidden && dialog().querySelector(".review-recommendation-form").hidden, "radio toggle switches to the approve/reject workflow");
+      dialog().querySelector(".review-final-form textarea").value = "Approved for manual repository addition.";
+      withConfirm(() => dialog().querySelector('.review-final-form button[value="approve"]').click());
+      await waitFor(() => fake.calls.some((call) => call.name === "decide_submission" && call.args.p_decision === "approve"), "final approval RPC");
+      assert(fake.calls.find((call) => call.args?.p_decision === "approve").args.p_feedback === "Approved for manual repository addition.", "super-admin approval sends required feedback");
+      assert(!fake.calls.some((call) => /publish|game_add/i.test(call.name)), "approval does not publish or add a game");
 
+      // Approved section: Implemented action.
+      await waitFor(() => document.querySelector('#review-approved-list .review-card[data-submission-id="submission-1"]'), "approved card appears in Approved section");
+      openCard("#review-approved-list", "approved-1");
+      await waitFor(() => dialog()?.open && dialog().querySelector(".review-implemented-form"), "approved dialog");
+      const approvedButtons = [...dialog().querySelectorAll(".review-action-panel button")];
+      assert(approvedButtons.length === 1 && approvedButtons[0].textContent === "Implemented", "approved card shows only the Implemented action");
+      approvedButtons[0].click();
+      await waitFor(() => fake.calls.some((call) => call.name === "mark_submission_implemented" && call.args.p_submission_id === "approved-1"), "mark implemented RPC");
+      await waitFor(() => document.querySelector('#review-approved-list .review-card[data-submission-id="approved-1"] .submission-status')?.textContent === "Implemented", "implemented pill");
+      await waitFor(() => dialog()?.open && !dialog().querySelector(".review-implemented-form"), "implemented dialog refresh");
+      assert(dialog().querySelectorAll(".review-action-panel button").length === 0 && dialog().textContent.includes("Submission history"), "implemented card shows history and no action");
+
+      // Rejection by another Super Admin.
       fake.submissions.push({ ...fake.submissions[0], id: "submission-2", title: "Reject test", status: "submitted" });
-      fake.session = { user: { id: "super-2" } };
-      for (const callback of fake.listeners) callback("SIGNED_IN", fake.session);
-      await waitFor(() => document.querySelectorAll(".review-card").length === 1, "second open submission");
-      const rejectCard = document.querySelector(".review-card");
-      rejectCard.querySelector(".review-final-form textarea").value = "Please revise and submit a new version.";
-      const rejectConfirmOriginal = window.confirm; window.confirm = () => true;
-      try { rejectCard.querySelector('.review-final-form button[value="reject"]').click(); } finally { window.confirm = rejectConfirmOriginal; }
+      signIn("super-2");
+      await waitFor(() => document.querySelectorAll("#review-list .review-card").length === 1, "second open submission");
+      openCard("#review-list", "submission-2");
+      await waitFor(() => dialog()?.open && dialog().querySelector(".review-final-form"), "reject dialog");
+      dialog().querySelector(".review-final-form textarea").value = "Please revise and submit a new version.";
+      withConfirm(() => dialog().querySelector('.review-final-form button[value="reject"]').click());
       await waitFor(() => fake.calls.some((call) => call.name === "decide_submission" && call.args.p_decision === "reject"), "final rejection RPC");
-      assert(fake.calls.some((call) => call.name === "decide_submission" && call.args.p_decision === "reject" && call.args.p_feedback === "Please revise and submit a new version."), "super-admin rejection requires and sends a final note");
 
+      // Access and loading states.
       const queueSelectionsBeforeStudent = fake.selections.length;
-      fake.session = { user: { id: "student-1" } };
-      for (const callback of fake.listeners) callback("SIGNED_IN", fake.session);
+      signIn("student-1");
       await waitFor(() => document.querySelector("#review-access-message").textContent.includes("This page is for admins"), "non-reviewer access denied");
-      assert(document.querySelector("#review-content").hidden, "non-reviewer cannot view the queue");
-      assert(fake.selections.length === queueSelectionsBeforeStudent, "non-reviewer sign-in does not issue reviewer queue queries");
-      fake.session = { user: { id: "admin-1" } };
+      assert(document.querySelector("#review-content").hidden && fake.selections.length === queueSelectionsBeforeStudent, "non-reviewer cannot view or query the queue");
       fake.queueFailure = { message: "unexpected database failure" };
-      for (const callback of fake.listeners) callback("SIGNED_IN", fake.session);
+      signIn("admin-1");
       await waitFor(() => document.querySelector("#review-message").classList.contains("is-error"), "queue loading error");
-      assert(document.querySelector("#review-message").textContent.includes("review queue couldn’t be loaded") && !document.querySelector("#review-message").textContent.includes("complete that review"), "queue errors describe loading failure");
+      assert(document.querySelector("#review-message").textContent.includes("review queue couldn’t be loaded"), "queue errors describe loading failure");
       fake.submissions = [];
-      fake.session = { user: { id: "super-1" } };
-      for (const callback of fake.listeners) callback("SIGNED_IN", fake.session);
-      await waitFor(() => document.querySelector("#review-content").hidden === false, "authorized reviewer reload");
-      for (const callback of fake.listeners) callback("SIGNED_IN", fake.session);
+      signIn("super-1");
       await waitFor(() => document.querySelector("#review-message").textContent === "There are no open submissions right now.", "empty reviewer queue");
-      assert(document.querySelector("#review-content").hidden === false, "authorized reviewer sees the empty queue state");
       output.textContent = results.join("\n"); document.title = "PASS submission review browser checks";
     } catch (error) { output.textContent = `${results.join("\n")}\nFAIL ${error.stack || error}`; document.title = "FAIL submission review browser checks"; }
   </script>

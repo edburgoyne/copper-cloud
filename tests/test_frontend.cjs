@@ -18,6 +18,7 @@ const submissionPage = fs.readFileSync(path.join(__dirname, "../my-games.html"),
 const submissionUi = fs.readFileSync(path.join(__dirname, "../site-assets/submission-ui.js"), "utf8");
 const submissionApi = fs.readFileSync(path.join(__dirname, "../site-assets/submissions.js"), "utf8");
 const submissionMigration = fs.readFileSync(path.join(__dirname, "../supabase/migrations/20261126000000_submission_source_images.sql"), "utf8");
+const lifecycleMigration = fs.readFileSync(path.join(__dirname, "../supabase/migrations/20261209000000_review_permissions_lifecycle.sql"), "utf8");
 const reviewerUi = fs.readFileSync(path.join(__dirname, "../site-assets/review-submissions.js"), "utf8");
 const projectStore = fs.readFileSync(path.join(__dirname, "../site-assets/project-store.js"), "utf8");
 const games = [
@@ -266,10 +267,8 @@ test("submission errors map to accurate plain messages and keep a generic fallba
   const { friendlySubmissionError, friendlyLookupError } = await import(submissionsUrl);
   const text = (message) => friendlySubmissionError(new Error(message));
   // Texts below are the RAISE EXCEPTION messages in the migration (or the form's own thrown errors).
-  for (const message of ["Approved submissions are finalized", "This project’s submission is approved and finalized."]) {
-    assert.match(submissionMigration + submissionUi, new RegExp(message.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-    assert.equal(text(message), "This game is approved, so it can't be resubmitted.");
-  }
+  assert.match(lifecycleMigration, /This submission cannot be resubmitted/);
+  assert.match(text("This submission cannot be resubmitted"), /can't be resubmitted right now/);
   assert.match(submissionMigration, /Submission changed; refresh before resubmitting/);
   assert.match(text("Submission changed; refresh before resubmitting"), /Reload the page and try again/);
   assert.match(submissionMigration, /Cover image is unavailable or does not belong to this account/);
@@ -290,9 +289,26 @@ test("submission actions are centralized and duplicate records collapse by ID", 
   assert.equal(getSubmissionAction("submitted").projectLabel, "Update / Resubmit");
   assert.equal(getSubmissionAction("changes_requested").formLabel, "Revise and Resubmit");
   assert.equal(getSubmissionAction("rejected").projectLabel, "Revise and Resubmit");
-  assert.equal(getSubmissionAction("approved").disabled, true);
-  assert.equal(getSubmissionAction("approved").projectLabel, "Approved");
+  for (const status of ["approved", "implemented"]) {
+    assert.equal(getSubmissionAction(status).disabled, false);
+    assert.equal(getSubmissionAction(status).projectLabel, "Update / Resubmit");
+  }
   assert.equal(getSubmissionAction(null, { lookupFailed: true }).disabled, true);
   const duplicate = { id: "same-id", source_project_id: "project-1" };
   assert.deepEqual(uniqueSubmissionsById([duplicate, { ...duplicate }, { id: "other-id" }]), [duplicate, { id: "other-id" }]);
+});
+
+test("review permissions and lifecycle are enforced by RPCs and hidden from submitters", () => {
+  // Super Admin change requests are official decisions; Admin recommendations stay internal.
+  assert.match(reviewerUi, /rpc\("decide_submission"[\s\S]*p_decision: recommendation/);
+  assert.match(reviewerUi, /rpc\("mark_submission_implemented"/);
+  assert.match(reviewerUi, /rpc\("get_submission_creator_usernames"/);
+  assert.doesNotMatch(reviewerUi, /from\("profiles"\)/);
+  assert.doesNotMatch(reviewerUi + submissionApi, /REV-004 backend handoff/);
+  assert.doesNotMatch(submissionUi, /approval_recommended|rejection_recommended/);
+  assert.match(submissionUi, /implemented: "Approved"/);
+  assert.match(lifecycleMigration, /p_recommendation NOT IN \('approve', 'reject'\)/);
+  assert.match(lifecycleMigration, /e\.event_type IN \('changes_requested', 'approved', 'rejected'\)/);
+  assert.match(lifecycleMigration, /'submitted', 'changes_requested', 'rejected', 'approved', 'implemented'/);
+  assert.doesNotMatch(lifecycleMigration, /published_games|INSERT INTO public\.games/);
 });

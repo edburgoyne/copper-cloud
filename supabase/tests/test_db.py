@@ -187,9 +187,13 @@ class SupabaseDatabaseTests(unittest.TestCase):
               has_function_privilege('authenticated','public.review_submission(uuid,text,text)','EXECUTE'),
               has_function_privilege('anon','public.review_submission(uuid,text,text)','EXECUTE'),
               has_function_privilege('authenticated','public.get_submission_feedback(uuid)','EXECUTE'),
-              has_function_privilege('anon','public.get_submission_feedback(uuid)','EXECUTE')
+              has_function_privilege('anon','public.get_submission_feedback(uuid)','EXECUTE'),
+              has_function_privilege('authenticated','public.mark_submission_implemented(uuid)','EXECUTE'),
+              has_function_privilege('anon','public.mark_submission_implemented(uuid)','EXECUTE'),
+              has_function_privilege('authenticated','public.get_submission_creator_usernames(uuid[])','EXECUTE'),
+              has_function_privilege('anon','public.get_submission_creator_usernames(uuid[])','EXECUTE')
         """)[0]
-        self.assertEqual(rpc_grants, (True, False, True, False, True, False, True, True, True, True, True, True, False, True, False))
+        self.assertEqual(rpc_grants, (True, False, True, False, True, False, True, True, True, True, True, True, False, True, False, True, False, True, False))
 
     def test_signup_profile_username_rules_and_casefold_uniqueness(self):
         player = self.account()
@@ -427,11 +431,14 @@ class SupabaseDatabaseTests(unittest.TestCase):
         self.assertIn("source_updated", event_types)
         self.assertIn("metadata_updated", event_types)
 
-    def test_changes_requested_and_rejected_resubmit_while_approved_is_finalized(self):
+    def test_changes_requested_rejected_and_approved_can_all_be_resubmitted(self):
         player, admin, super_admin = self.account(), self.account("admin"), self.account("super_admin")
         requested = self.create_submission(player)
-        status, data = self.rpc(admin, "review_submission", {"p_submission_id": requested, "p_recommendation": "request_changes", "p_feedback": "Add scoring"})
+        self.assert_rpc_error(admin, "review_submission", {"p_submission_id": requested, "p_recommendation": "request_changes", "p_feedback": "Add scoring"}, "Invalid recommendation")
+        self.assert_rpc_error(admin, "decide_submission", {"p_submission_id": requested, "p_decision": "request_changes", "p_feedback": "Add scoring"}, "Super Admin permissions required")
+        status, data = self.rpc(super_admin, "decide_submission", {"p_submission_id": requested, "p_decision": "request_changes", "p_feedback": "Add scoring"})
         self.assertEqual(status, 204, data)
+        self.assertEqual(self.sql("SELECT status FROM public.game_submissions WHERE id=%s", (requested,))[0][0], "changes_requested")
         body = {"p_submission_id": requested, "p_title": "Scored Game", "p_description": "desc", "p_controls": "keys", "p_source_code": "print('ok')"}
         self.assertEqual(self.rpc(player, "resubmit_game", body)[0], 200)
         self.assertEqual(self.sql("SELECT status FROM public.game_submissions WHERE id=%s", (requested,))[0][0], "submitted")
@@ -441,13 +448,10 @@ class SupabaseDatabaseTests(unittest.TestCase):
             expected_event = "approved" if decision == "approve" else "rejected"
             self.assertIn(expected_event, [event[0] for event in self.events(item)])
             result = self.rpc(player, "resubmit_game", body | {"p_submission_id": item})[0]
-            if decision == "approve":
-                self.assertGreaterEqual(result, 400)
-            else:
-                self.assertEqual(result, 200)
-                self.assertEqual(self.sql("SELECT status FROM public.game_submissions WHERE id=%s", (item,))[0][0], "submitted")
-                self.assertIn("rejected", [event[0] for event in self.events(item)])
-                self.assertIn("resubmitted", [event[0] for event in self.events(item)])
+            self.assertEqual(result, 200)
+            self.assertEqual(self.sql("SELECT status FROM public.game_submissions WHERE id=%s", (item,))[0][0], "submitted")
+            self.assertIn(expected_event, [event[0] for event in self.events(item)])
+            self.assertIn("resubmitted", [event[0] for event in self.events(item)])
 
     def test_role_checks_recommendations_required_feedback_and_closed_review(self):
         player, admin, super_admin = self.account(), self.account("admin"), self.account("super_admin")
@@ -457,15 +461,21 @@ class SupabaseDatabaseTests(unittest.TestCase):
         self.assertGreaterEqual(self.rpc(player, "decide_submission", {"p_submission_id": item, "p_decision": "approve", "p_feedback": "ok"})[0], 400)
         self.assertGreaterEqual(self.rpc(admin, "decide_submission", {"p_submission_id": item, "p_decision": "approve", "p_feedback": "ok"})[0], 400)
         self.assertGreaterEqual(self.rpc(admin, "review_submission", review | {"p_feedback": "  "})[0], 400)
-        for recommendation, expected in (("approve", "approval_recommended"), ("reject", "rejection_recommended"), ("request_changes", "changes_requested")):
+        for recommendation, expected in (("approve", "approval_recommended"), ("reject", "rejection_recommended")):
             author = self.account()
             item = self.create_submission(author, p_title=f"Review {recommendation}")
             status, data = self.rpc(admin, "review_submission", {"p_submission_id": item, "p_recommendation": recommendation, "p_feedback": "Please review"})
             self.assertEqual(status, 204, data)
+            self.assertEqual(self.sql("SELECT status FROM public.game_submissions WHERE id=%s", (item,))[0][0], "submitted", "recommendations never change status")
             event = self.events(item)[-1]
             self.assertEqual(event[0], expected)
             self.assertEqual(event[1]["feedback"], "Please review")
             self.assertIsNotNone(event[2])
+        for role_user in (admin, super_admin):
+            item = self.create_submission(self.account(), p_title="Request Changes Recommendation")
+            self.assert_rpc_error(role_user, "review_submission", {"p_submission_id": item, "p_recommendation": "request_changes", "p_feedback": "x"}, "Invalid recommendation")
+            self.assertEqual(self.sql("SELECT status FROM public.game_submissions WHERE id=%s", (item,))[0][0], "submitted")
+        self.assert_rpc_error(player, "decide_submission", {"p_submission_id": item, "p_decision": "request_changes", "p_feedback": "x"}, "Super Admin permissions required")
         closed = self.create_submission(player, p_title="Closed Submission")
         self.assertEqual(self.rpc(super_admin, "decide_submission", {"p_submission_id": closed, "p_decision": "approve", "p_feedback": "Approved"})[0], 204)
         self.assertGreaterEqual(self.rpc(admin, "review_submission", review | {"p_submission_id": closed})[0], 400)
@@ -500,9 +510,14 @@ class SupabaseDatabaseTests(unittest.TestCase):
         self.assertEqual((status, rows), (200, []))
         status, _ = self.rpc(admin, "review_submission", {"p_submission_id": own_id, "p_recommendation": "approve", "p_feedback": "Fix title"})
         self.assertEqual(status, 204)
+        status, _ = self.rpc(admin, "review_submission", {"p_submission_id": own_id, "p_recommendation": "reject", "p_feedback": "Internal concern"})
+        self.assertEqual(status, 204)
+        self.assertEqual(self.rpc(player, "get_submission_feedback", {"p_submission_id": own_id}), (200, []), "internal recommendations are never exposed to submitters")
+        self.assertEqual(self.rpc(super_admin, "decide_submission", {"p_submission_id": own_id, "p_decision": "request_changes", "p_feedback": "Fix title"})[0], 204)
         status, feedback = self.rpc(player, "get_submission_feedback", {"p_submission_id": own_id})
         self.assertEqual(status, 200)
-        self.assertEqual(feedback[0]["feedback"], "Fix title")
+        self.assertEqual([(row["event_type"], row["feedback"]) for row in feedback], [("changes_requested", "Fix title")])
+        self.assertNotIn("Internal concern", json.dumps(feedback))
         self.assertEqual(self.rpc(player, "get_submission_feedback", {"p_submission_id": other_id}), (200, []))
         status, history = api("/rest/v1/submission_events?select=id", token=super_admin["token"])
         self.assertEqual(status, 200)
@@ -543,7 +558,7 @@ class SupabaseDatabaseTests(unittest.TestCase):
         open_Second = self.create_submission(player, p_title="Open Slot 2")
         open_changes = self.create_submission(player, p_title="Open Slot 3")
         self.assertEqual(
-            self.rpc(admin, "review_submission", {"p_submission_id": open_changes, "p_recommendation": "request_changes", "p_feedback": "Adjust speed"})[0],
+            self.rpc(super_admin, "decide_submission", {"p_submission_id": open_changes, "p_decision": "request_changes", "p_feedback": "Adjust speed"})[0],
             204,
         )
 
@@ -675,6 +690,81 @@ class SupabaseDatabaseTests(unittest.TestCase):
         final_events = [row for row in self.events(item) if row[0] in ("approved", "rejected")]
         self.assertEqual(len(final_events), 1)
 
+
+    def resubmit_body(self, submission_id, **overrides):
+        row = self.sql("SELECT source_project_id,updated_at FROM public.game_submissions WHERE id=%s", (submission_id,))[0]
+        return {"p_submission_id": submission_id, "p_project_id": str(row[0]), "p_expected_updated_at": row[1].isoformat(),
+                "p_title": VALID["p_title"], "p_description": VALID["p_description"], "p_controls": VALID["p_controls"],
+                "p_source_code": "print('revised')", "p_cover_image_path": None} | overrides
+
+    def approved_submission(self, player, super_admin, **overrides):
+        item = self.create_submission(player, **overrides)
+        self.assertEqual(self.rpc(super_admin, "decide_submission", {"p_submission_id": item, "p_decision": "approve", "p_feedback": "Approved"})[0], 204)
+        return item
+
+    def test_mark_submission_implemented_permissions_and_transitions(self):
+        player, admin, super_admin = self.account(), self.account("admin"), self.account("super_admin")
+        item = self.approved_submission(player, super_admin)
+        for user in (None, player, admin):
+            self.assertGreaterEqual(self.rpc(user, "mark_submission_implemented", {"p_submission_id": item})[0], 400)
+        self.assertEqual(self.sql("SELECT status FROM public.game_submissions WHERE id=%s", (item,))[0][0], "approved")
+        status, data = self.rpc(super_admin, "mark_submission_implemented", {"p_submission_id": item})
+        self.assertEqual(status, 204, data)
+        self.assertEqual(self.sql("SELECT status FROM public.game_submissions WHERE id=%s", (item,))[0][0], "implemented")
+        event_type, details, _ = self.events(item)[-1]
+        self.assertEqual(event_type, "implemented")
+        self.assertIn("reviewed_submission_updated_at", details)
+        self.assert_rpc_error(super_admin, "mark_submission_implemented", {"p_submission_id": item}, "Only approved submissions")
+        # Students see official feedback only; no implemented history entry.
+        self.assertEqual([row["event_type"] for row in self.rpc(player, "get_submission_feedback", {"p_submission_id": item})[1]], ["approved"])
+        submitted = self.create_submission(player, p_title="Still Open")
+        changes = self.create_submission(player, p_title="Needs Changes")
+        self.assertEqual(self.rpc(super_admin, "decide_submission", {"p_submission_id": changes, "p_decision": "request_changes", "p_feedback": "x"})[0], 204)
+        rejected = self.create_submission(self.account(), p_title="Rejected One")
+        self.assertEqual(self.rpc(super_admin, "decide_submission", {"p_submission_id": rejected, "p_decision": "reject", "p_feedback": "x"})[0], 204)
+        for other in (submitted, changes, rejected, str(uuid.uuid4())):
+            self.assert_rpc_error(super_admin, "mark_submission_implemented", {"p_submission_id": other}, "Only approved submissions")
+        # Closed submissions cannot receive new official decisions or recommendations.
+        self.assert_rpc_error(super_admin, "decide_submission", {"p_submission_id": item, "p_decision": "request_changes", "p_feedback": "x"}, "final decision")
+        self.assert_rpc_error(admin, "review_submission", {"p_submission_id": item, "p_recommendation": "approve", "p_feedback": "x"}, "no longer open")
+
+    def test_approved_and_implemented_resubmission_preserves_id_history_and_respects_cap(self):
+        player, super_admin = self.account(), self.account("super_admin")
+        approved = self.approved_submission(player, super_admin, p_title="Approved Game")
+        implemented = self.approved_submission(player, super_admin, p_title="Implemented Game")
+        self.assertEqual(self.rpc(super_admin, "mark_submission_implemented", {"p_submission_id": implemented})[0], 204)
+        open_ids = [self.create_submission(player, p_title=f"Open {i}") for i in range(3)]
+        # Closed rows do not count toward the cap, but re-entering review does.
+        for item in (approved, implemented):
+            self.assert_rpc_error(player, "resubmit_game", self.resubmit_body(item), "three open game submissions")
+        self.assertEqual(self.sql("SELECT status FROM public.game_submissions WHERE id=%s", (implemented,))[0][0], "implemented")
+        for open_id in open_ids[:2]:
+            self.assertEqual(self.rpc(super_admin, "decide_submission", {"p_submission_id": open_id, "p_decision": "reject", "p_feedback": "x"})[0], 204)
+        for item, previous in ((approved, "approved"), (implemented, "implemented")):
+            before = [row[0] for row in self.events(item)]
+            status, data = self.rpc(player, "resubmit_game", self.resubmit_body(item))
+            self.assertEqual(status, 200, data)
+            self.assertEqual(self.sql("SELECT id,status FROM public.game_submissions WHERE id=%s", (item,))[0], (uuid.UUID(item), "submitted"))
+            events = self.events(item)
+            self.assertEqual([row[0] for row in events][:len(before)], before, "history is preserved")
+            self.assertIn(previous, [row[0] for row in events])
+            resubmitted = [row for row in events if row[0] == "resubmitted"]
+            self.assertEqual(len(resubmitted), 1)
+            self.assertEqual(resubmitted[0][1]["previous_status"], previous)
+
+    def test_creator_username_lookup_is_reviewer_only_and_limited_to_submitters(self):
+        player, bystander, admin, super_admin = self.account(), self.account(), self.account("admin"), self.account("super_admin")
+        self.create_submission(player)
+        ids = [player["id"], bystander["id"]]
+        for reviewer in (admin, super_admin):
+            status, rows = self.rpc(reviewer, "get_submission_creator_usernames", {"p_user_ids": ids})
+            self.assertEqual(status, 200, rows)
+            self.assertEqual(rows, [{"user_id": player["id"], "username": player["username"]}])
+        for user in (None, player, bystander):
+            self.assertGreaterEqual(self.rpc(user, "get_submission_creator_usernames", {"p_user_ids": ids})[0], 400)
+        # Direct profile access is not broadened for reviewers.
+        status, rows = api(f"/rest/v1/profiles?select=id&id=eq.{player['id']}", token=admin["token"])
+        self.assertEqual((status, rows), (200, []))
 
 if __name__ == "__main__":
     unittest.main()

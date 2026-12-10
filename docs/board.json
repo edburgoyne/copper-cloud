@@ -21,7 +21,7 @@
     {
       "id": "REV-002",
       "title": "Enforce reviewer permissions and submission lifecycle",
-      "status": "ready",
+      "status": "testing",
       "priority": "high",
       "depends_on": [
         "SUB-001",
@@ -32,7 +32,7 @@
     {
       "id": "REV-003",
       "title": "Show reviewer submissions as clickable game cards",
-      "status": "ready",
+      "status": "testing",
       "priority": "medium",
       "depends_on": [
         "REV-001",
@@ -51,7 +51,7 @@
     {
       "id": "UI-001",
       "title": "Consistent under-construction notice on every page",
-      "status": "ready",
+      "status": "testing",
       "priority": "high",
       "depends_on": [],
       "spec": "docs/stories/UI-001.md"
@@ -63,6 +63,16 @@
       "priority": "medium",
       "depends_on": [],
       "spec": "docs/stories/DOC-001.md"
+    },
+    {
+      "id": "REV-004",
+      "title": "Track approved and implemented submissions for Super Admin",
+      "status": "testing",
+      "priority": "medium",
+      "depends_on": [
+        "REV-003"
+      ],
+      "spec": "docs/stories/REV-004.md"
     }
   ]
 }

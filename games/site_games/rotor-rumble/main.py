@@ -272,7 +272,7 @@ class Copter:
         if self.regen_wait > 0:
             self.regen_wait -= 1
         else:                                                 # heals slowly when it hasn't been hit for a while
-            self.hp = min(self.max_hp(), self.hp + 0.04 * (1 + 0.6 * self.ups["repair"]))
+            self.hp = min(self.max_hp(), self.hp + 0.08 * (1 + 0.6 * self.ups["repair"]))
 
     def shoot(self, game):
         if self.cooldown > 0:
@@ -552,7 +552,7 @@ class Game:
                 c.respawn_in -= 1
                 if c.respawn_in <= 0:                      # computer players come back (starting over)
                     c.reset()
-                    c.gain_xp(random.randint(0, 80))
+                    c.gain_xp(random.randint(0, 400))
         for group in (self.bullets, self.missiles, self.orbs):
             for o in group:
                 o.update(self)

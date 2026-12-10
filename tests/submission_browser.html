@@ -270,12 +270,16 @@
         await waitFor(() => document.querySelector(`[data-project-id="${reviewProject.id}"] .project-card-actions button:last-child`)?.textContent === "Revise and Resubmit", "rejected projects remain revisable");
         reviewSubmission.status = "approved";
         window.dispatchEvent(new CustomEvent("copper-submission-changed"));
-        await waitFor(() => document.querySelector(`[data-project-id="${reviewProject.id}"] .project-card-actions button:last-child`)?.textContent === "Approved", "approved project action");
+        await waitFor(() => document.querySelector(`[data-project-id="${reviewProject.id}"] .project-card-actions button:last-child`)?.textContent === "Update / Resubmit", "approved project action");
         const approvedProjectButton = document.querySelector(`[data-project-id="${reviewProject.id}"] .project-card-actions button:last-child`);
-        assert(approvedProjectButton.disabled, "approved project cannot be resubmitted from its saved-game card");
+        assert(!approvedProjectButton.disabled, "approved project can be resubmitted from its saved-game card");
+        reviewSubmission.status = "implemented";
+        window.dispatchEvent(new CustomEvent("copper-submission-changed"));
+        await waitFor(() => [...document.querySelectorAll(".submission-card")].some((item) => item.querySelector(".submission-status")?.textContent === "Approved" && item.querySelector(".submission-status").classList.contains("submission-status-approved")), "implemented shown to submitter as Approved");
+        assert(![...document.querySelectorAll(".submission-status")].some((pill) => /implemented/i.test(pill.textContent + pill.className)), "submitters never see the internal implemented status");
         select.value = reviewProject.id;
         select.dispatchEvent(new Event("change", { bubbles: true }));
-        await waitFor(() => sendButton.disabled && sendButton.textContent === "Approved — resubmission unavailable", "approved form action");
+        await waitFor(() => !sendButton.disabled && sendButton.textContent === "Update / Resubmit", "implemented form action allows resubmission");
         select.value = project.id;
         select.dispatchEvent(new Event("change", { bubbles: true }));
         await waitFor(() => sendButton.textContent === "Update / Resubmit" && !sendButton.disabled, "return to resubmittable project");
@@ -342,8 +346,7 @@
         // Accurate error copy for the RPC and form rejections (no generic fallback).
         const messageText = () => document.querySelector("#submission-message").textContent;
         for (const [serverMessage, expected, label] of [
-          ["Approved submissions are finalized", /approved.*can't be resubmitted/, "finalized resubmission"],
-          ["This project’s submission is approved and finalized.", /approved.*can't be resubmitted/, "approved-and-finalized form check"],
+          ["This submission cannot be resubmitted", /can't be resubmitted right now/, "ineligible resubmission"],
           ["Submission changed; refresh before resubmitting", /Reload the page and try again/, "stale-version conflict"],
           ["Cover image is unavailable or does not belong to this account", /cover image couldn't be used/, "unavailable cover"],
           ["Submission is not linked to this project or is unavailable", /isn't linked to the selected saved game/, "unlinked submission"],
