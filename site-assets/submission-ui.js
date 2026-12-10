@@ -1,17 +1,15 @@
 import * as auth from "./auth.js";
 import { supabase } from "./supabase-client.js";
-import { createSubmission, friendlyLookupError, friendlySubmissionError, getSubmissionAction, getSubmissionFeedback, listUserSubmissions, signedCoverUrl, uniqueSubmissionsById, validateSubmission, MAX_COVER_BYTES, MAX_SOURCE_BYTES } from "./submissions.js";
+import { createSubmission, friendlyLookupError, friendlySubmissionError, getSubmissionAction, getSubmissionFeedback, listUserSubmissions, signedCoverUrl, uniqueSubmissionsById, validateSubmission, MAX_SOURCE_BYTES } from "./submissions.js";
 
-const DRAFT_ID = "form";
+const draftId = (id) => `form:${id}`;
 const formSection = document.querySelector("#submission-form-section");
 const form = document.querySelector("#submission-form");
 const projectSelect = document.querySelector("#submission-project");
 const titleInput = document.querySelector("#submission-title");
 const descriptionInput = document.querySelector("#submission-description");
 const controlsInput = document.querySelector("#submission-controls");
-const coverInput = document.querySelector("#submission-cover");
 const coverPreview = document.querySelector("#submission-cover-preview");
-const coverRemoveButton = document.querySelector("#submission-cover-remove");
 const sendButton = document.querySelector("#submission-send");
 const message = document.querySelector("#submission-message");
 const authNotice = document.querySelector("#submission-auth-notice");
@@ -59,14 +57,9 @@ function setMessage(text, error = false) {
 }
 
 async function readDraft() {
-  const draft = await projectStore.readSubmissionDraft(DRAFT_ID);
+  const draft = await projectStore.readSubmissionDraft(draftId(ownerId));
   if (draft && typeof draft.source === "string" && new TextEncoder().encode(draft.source).byteLength <= MAX_SOURCE_BYTES) return draft;
-  try {
-    const legacy = JSON.parse(localStorage.getItem("copper-cloud-submission-draft-v1") || "null");
-    if (!legacy || typeof legacy.source !== "string" || new TextEncoder().encode(legacy.source).byteLength > MAX_SOURCE_BYTES) return null;
-    if (await projectStore.writeSubmissionDraft(DRAFT_ID, legacy)) localStorage.removeItem("copper-cloud-submission-draft-v1");
-    return legacy;
-  } catch { return null; }
+  return null;
 }
 
 function saveDraft() {
@@ -76,6 +69,7 @@ function saveDraft() {
 
 async function flushDraft() {
   clearTimeout(draftTimer);
+  const currentDraftId = draftId(ownerId);
   const draft = {
     projectId: selectedProjectId,
     projectTitle: projectSelect.selectedOptions[0]?.textContent || "",
@@ -87,7 +81,7 @@ async function flushDraft() {
     coverName: selectedCover?.name || "",
     removeCover: removeExistingCover,
   };
-  draftWrite = draftWrite.then(() => projectStore.writeSubmissionDraft(DRAFT_ID, draft));
+  draftWrite = draftWrite.then(() => projectStore.writeSubmissionDraft(currentDraftId, draft));
   if (!await draftWrite) sourceNote.textContent = "This browser could not save your form draft. Keep this page open until you submit.";
 }
 
@@ -98,27 +92,12 @@ function showCoverPreview(file, name = file?.name || "Selected cover image") {
     coverPreviewUrl = null;
     coverPreview.hidden = true;
     coverPreview.removeAttribute("src");
-    coverRemoveButton.hidden = true;
     return;
   }
   coverPreviewUrl = URL.createObjectURL(file);
   coverPreview.src = coverPreviewUrl;
   coverPreview.alt = `Preview of ${name}`;
   coverPreview.hidden = false;
-  coverRemoveButton.hidden = false;
-}
-
-function showExistingCover(path) {
-  showCoverPreview(null);
-  if (!path) return;
-  const version = coverPreviewVersion;
-  coverRemoveButton.hidden = false;
-  void signedCoverUrl(supabase, path).then((url) => {
-    if (version !== coverPreviewVersion || !url) return;
-    coverPreview.src = url;
-    coverPreview.alt = "Preview of current cover image";
-    coverPreview.hidden = false;
-  }).catch(() => {});
 }
 
 function loginUrl() {
@@ -165,9 +144,10 @@ async function loadProjects(draft = restoredDraft) {
     titleInput.value = draft.title || draft.projectTitle || titleInput.value;
     descriptionInput.value = draft.description || "";
     controlsInput.value = draft.controls || "";
-    selectedCover = draft.cover instanceof Blob ? draft.cover : null;
+    const selectedProject = localProjects.find((project) => project.id === selectedProjectId);
+    selectedCover = selectedProject?.cover instanceof Blob ? selectedProject.cover : null;
     removeExistingCover = !selectedCover && Boolean(draft.removeCover);
-    if (selectedCover) showCoverPreview(selectedCover, draft.coverName);
+    if (selectedCover) showCoverPreview(selectedCover, selectedProject.title);
   } else {
     existingCoverPath = null;
     removeExistingCover = false;
@@ -187,6 +167,9 @@ async function openForm(projectId = "") {
       selectedProjectId = project.id;
       selectedSource = project.source;
       titleInput.value = project.title;
+      selectedCover = project.cover instanceof Blob ? project.cover : null;
+      if (selectedCover) showCoverPreview(selectedCover, project.title);
+      else if (!existingCoverPath) showCoverPreview(null);
       removeExistingCover = false;
       await refreshFormSubmissionAction(project.id);
       if (selectedProjectId !== project.id) return;
@@ -218,14 +201,12 @@ async function refreshFormSubmissionAction(projectId = selectedProjectId, { show
   existingCoverPath = null;
   if (!projectId) {
     applyFormSubmissionAction(null);
-    if (!selectedCover) showExistingCover(null);
     return null;
   }
 
   const userId = session?.user?.id;
   if (!userId) {
     applyFormSubmissionAction(null);
-    if (!selectedCover) showExistingCover(null);
     return null;
   }
 
@@ -244,14 +225,12 @@ async function refreshFormSubmissionAction(projectId = selectedProjectId, { show
       else if (linked) setMessage("Resubmitting replaces the snapshot and preserves its review history.");
       else setMessage("");
     }
-    if (!selectedCover) showExistingCover(existingCoverPath);
     return { ...linked, action };
   } catch (error) {
     if (generation !== formSubmissionLookupGeneration || selectedProjectId !== projectId || session?.user?.id !== userId) return null;
     existingCoverPath = null;
     applyFormSubmissionAction(null, { lookupFailed: true });
     if (showLookupError) setMessage(friendlyLookupError(error), true);
-    if (!selectedCover) showExistingCover(null);
     return null;
   }
 }
@@ -360,13 +339,6 @@ function renderSubmission(submission, generation) {
     content.prepend(cover);
     void signedCoverUrl(supabase, submission.cover_image_path).then((url) => { if (url) cover.src = url; else cover.remove(); }).catch(() => cover.remove());
   }
-  if (["submitted", "changes_requested", "rejected", "approved", "implemented"].includes(submission.status)) {
-    const note = document.createElement("p");
-    note.textContent = submission.source_project_id
-      ? "To resubmit, select the linked saved game from My Games. The latest saved version will replace this submission."
-      : "This is a legacy submission with no linked saved project, so resubmission is unavailable.";
-    content.append(note);
-  }
   const feedbackHeading = document.createElement("h4");
   feedbackHeading.textContent = "Reviewer feedback";
   const feedbackHost = document.createElement("div");
@@ -376,6 +348,14 @@ function renderSubmission(submission, generation) {
   feedbackButton.textContent = "Load feedback";
   feedbackButton.addEventListener("click", () => void loadFeedback(submission, card, feedbackHost, feedbackButton, generation, feedbackState));
   content.append(feedbackHeading, feedbackButton, feedbackHost);
+  if (["submitted", "changes_requested", "rejected", "approved", "implemented"].includes(submission.status)) {
+    const note = document.createElement("p");
+    note.className = "submission-resubmit-instructions";
+    note.textContent = submission.source_project_id
+      ? "To resubmit, choose the linked saved game from My Games and select Update / Resubmit. The latest saved version, including its cover image, will replace this submission."
+      : "This is a legacy submission with no linked saved game, so resubmission is unavailable.";
+    content.append(note);
+  }
   details.append(summary, content);
   card.append(heading, date, details);
   return card;
@@ -421,6 +401,9 @@ async function handleSubmit(event) {
     const savedProject = await projectStore.getProject(selectedProjectId, ownerId);
     if (!savedProject) throw new Error("That saved project is no longer available. Choose it again from My Games.");
     selectedSource = savedProject.source;
+    // The saved game's card photo is the submission cover; users cannot attach a different image here.
+    selectedCover = savedProject.cover instanceof Blob ? savedProject.cover : null;
+    removeExistingCover = Boolean(existingCoverPath && !selectedCover);
     if (session?.user?.id) {
       if (!supabase) {
         applyFormSubmissionAction(null, { lookupFailed: true });
@@ -479,7 +462,7 @@ async function handleSubmit(event) {
       controls: controlsInput.value,
     }, selectedSource, selectedCover, { removeCover: removeExistingCover });
     if (!id) throw new Error("Submission was not confirmed by the server.");
-    await projectStore.clearSubmissionDraft(DRAFT_ID);
+    await projectStore.clearSubmissionDraft(draftId(ownerId));
     restoredDraft = null;
     selectedCover = null;
     existingCoverPath = null;
@@ -504,19 +487,19 @@ async function handleSubmit(event) {
 
 async function initialize() {
   projectStore = await import("./project-store.js");
-  restoredDraft = await readDraft();
   try {
     const { data, error } = await auth.getSession();
     if (error) throw error;
     session = data.session;
     ownerId = session?.user?.id || "guest";
   } catch { session = null; ownerId = "guest"; }
+  restoredDraft = await readDraft();
   await loadProjects(restoredDraft);
   if (restoredDraft) {
     formSection.hidden = false;
     setMessage("Your saved submission form is ready to continue.");
     if (restoredDraft.projectId && !localProjects.some((project) => project.id === restoredDraft.projectId)) {
-      sourceNote.textContent = "This game isn’t in this account’s local library yet, so it can’t be submitted from here. Select a game saved under this account. (Moving guest games into an account is planned for a later update.)";
+      sourceNote.textContent = "This saved game is unavailable under this account. Select an available game before submitting.";
     }
   }
   if (new URLSearchParams(location.search).get("submission") === "1") formSection.hidden = false;
@@ -529,32 +512,14 @@ async function initialize() {
     selectedProjectId = project?.id || "";
     selectedSource = project?.source || "";
     if (project) titleInput.value = project.title;
+    selectedCover = project?.cover instanceof Blob ? project.cover : null;
+    if (selectedCover) showCoverPreview(selectedCover, project.title);
+    else if (!existingCoverPath) showCoverPreview(null);
     removeExistingCover = false;
     setMessage("");
     await refreshFormSubmissionAction(selectedProjectId);
     if (selectedProjectId !== (project?.id || "")) return;
     updateSourceNote();
-    saveDraft();
-  });
-  coverInput.addEventListener("change", () => {
-    const file = coverInput.files?.[0] || null;
-    if (!file) return;
-    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size < 1 || file.size > MAX_COVER_BYTES) {
-      setMessage("Choose a PNG, JPEG, or WebP cover image no larger than 3 MiB.", true);
-      coverInput.value = "";
-      return;
-    }
-    setMessage("");
-    selectedCover = file;
-    removeExistingCover = false;
-    showCoverPreview(file);
-    saveDraft();
-  });
-  coverRemoveButton.addEventListener("click", () => {
-    selectedCover = null;
-    removeExistingCover = Boolean(existingCoverPath);
-    coverInput.value = "";
-    showCoverPreview(null);
     saveDraft();
   });
   form.addEventListener("input", saveDraft);
@@ -567,6 +532,14 @@ async function initialize() {
       ownerId = session?.user?.id || "guest";
       const submissionsRefresh = refreshSubmissions();
       if (previousOwner !== ownerId) {
+        clearTimeout(draftTimer);
+        selectedProjectId = "";
+        selectedSource = "";
+        selectedCover = null;
+        showCoverPreview(null);
+        titleInput.value = "";
+        descriptionInput.value = "";
+        controlsInput.value = "";
         restoredDraft = await readDraft();
         await loadProjects(restoredDraft);
         if (restoredDraft) formSection.hidden = false;

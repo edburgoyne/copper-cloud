@@ -581,7 +581,25 @@ function renderSubmissionDetail(submission, ownGeneration) {
   code.tabIndex = 0;
   code.setAttribute("aria-label", `Read-only source code for ${submission.title}`);
   code.textContent = submission.source_code;
-  source.append(sourceSummary, code);
+  source.append(sourceSummary);
+  if (activeRole === "super_admin") {
+    const copyButton = document.createElement("button");
+    copyButton.type = "button";
+    copyButton.className = "button button-secondary button-small review-copy-source";
+    copyButton.textContent = "Copy source code";
+    copyButton.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(submission.source_code);
+        copyButton.textContent = "Copied";
+      } catch {
+        copyButton.textContent = "Copy unavailable";
+      }
+      copyButton.disabled = true;
+      setTimeout(() => { if (copyButton.isConnected) { copyButton.disabled = false; copyButton.textContent = "Copy source code"; } }, 1800);
+    });
+    source.append(copyButton);
+  }
+  source.append(code);
 
   const actions = document.createElement("div");
   actions.className = "review-action-panel";

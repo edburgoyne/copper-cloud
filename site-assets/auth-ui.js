@@ -24,7 +24,14 @@ async function initNav() {
       host.innerHTML = '<a href="./account.html">Account</a><button type="button" data-logout>Log Out</button>';
     }
   };
-  try { const { data } = await auth.getSession(); await render(data.session); auth.onAuthStateChange((_event, session) => { void render(session); }); }
+  const migrateOnSignIn = (session) => {
+    if (!session?.user?.id) return;
+    void import("./project-store.js").then((store) => store.migrateProjects(session.user.id)).catch((error) => {
+      const status = $("#form-status") || $("#project-message");
+      if (status) show(status, `Your local games could not move to your account: ${error.message}`, true);
+    });
+  };
+  try { const { data } = await auth.getSession(); await render(data.session); migrateOnSignIn(data.session); auth.onAuthStateChange((_event, session) => { void render(session); migrateOnSignIn(session); }); }
   catch { await render(null); }
   document.addEventListener("click", async (event) => { if (event.target.closest("[data-logout]")) { try { await auth.signOut(); location.href = "./"; } catch { location.reload(); } } });
 }
