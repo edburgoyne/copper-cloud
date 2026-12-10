@@ -3,6 +3,8 @@ import { supabase } from "./supabase-client.js";
 
 const accessMessage = document.querySelector("#review-access-message");
 const content = document.querySelector("#review-content");
+const workspace = document.querySelector("#admin-workspace");
+const adminTabs = [...document.querySelectorAll('.admin-tabs [role="tab"]')];
 const count = document.querySelector("#review-count");
 const message = document.querySelector("#review-message");
 const actionSummary = document.querySelector("#review-action-summary");
@@ -47,6 +49,48 @@ let coverUrlCache = new Map();
 let creatorUsernames = new Map();
 
 const QUEUE_COLUMNS = "id,user_id,title,description,controls,source_code,status,created_at,updated_at";
+
+function selectAdminTab(tab) {
+  if (!workspace || !["admin", "super_admin"].includes(activeRole)) return;
+  if (tab.hidden || (tab.hasAttribute("data-super-admin") && activeRole !== "super_admin")) return;
+  closeDetailDialog();
+  for (const candidate of adminTabs) {
+    const selected = candidate === tab;
+    candidate.setAttribute("aria-selected", String(selected));
+    candidate.tabIndex = selected ? 0 : -1;
+    document.getElementById(candidate.getAttribute("aria-controls")).hidden = !selected;
+  }
+}
+
+function configureAdminWorkspace() {
+  if (!workspace) return;
+  const isSuperAdmin = activeRole === "super_admin";
+  document.querySelector("#admin-role-label").textContent = isSuperAdmin ? "Super Admin workspace" : "Admin workspace";
+  document.querySelector("#admin-role-description").textContent = isSuperAdmin
+    ? "Review submissions, make decisions, and track approved games."
+    : "Review submissions and send internal recommendations to Super Admins.";
+  for (const tab of adminTabs) tab.hidden = tab.hasAttribute("data-super-admin") && !isSuperAdmin;
+  selectAdminTab(adminTabs[0]);
+  workspace.hidden = false;
+}
+
+for (const tab of adminTabs) {
+  tab.addEventListener("click", () => selectAdminTab(tab));
+  tab.addEventListener("keydown", (event) => {
+    const visibleTabs = adminTabs.filter((candidate) => !candidate.hidden);
+    const index = visibleTabs.indexOf(tab);
+    let next;
+    if (event.key === "ArrowRight") next = visibleTabs[(index + 1) % visibleTabs.length];
+    if (event.key === "ArrowLeft") next = visibleTabs[(index - 1 + visibleTabs.length) % visibleTabs.length];
+    if (event.key === "Home") next = visibleTabs[0];
+    if (event.key === "End") next = visibleTabs[visibleTabs.length - 1];
+    if (next) {
+      event.preventDefault();
+      selectAdminTab(next);
+      next.focus();
+    }
+  });
+}
 
 function ensureDialog() {
   let dialog = document.querySelector("#review-detail-dialog");
@@ -106,6 +150,7 @@ function explainQueueLoadError(error) {
 
 function setAccess(text, linkToLogin = false) {
   closeDetailDialog();
+  if (workspace) workspace.hidden = true;
   accessMessage.replaceChildren();
   accessMessage.hidden = false;
   const paragraph = document.createElement("p");
@@ -782,6 +827,13 @@ async function loadRole(session) {
   const ownRoleGeneration = ++roleGeneration;
   activeSession = session;
   activeRole = null;
+  if (workspace) {
+    workspace.hidden = true;
+    for (const tab of adminTabs) {
+      if (tab.hasAttribute("data-super-admin")) tab.hidden = true;
+      document.getElementById(tab.getAttribute("aria-controls")).hidden = true;
+    }
+  }
   currentSubmissions = [];
   creatorUsernames = new Map();
   generation++;
@@ -809,6 +861,7 @@ async function loadRole(session) {
   activeRole = data.role;
   accessMessage.hidden = true;
   content.hidden = false;
+  configureAdminWorkspace();
   await refreshQueue();
 }
 

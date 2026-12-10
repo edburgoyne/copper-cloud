@@ -48,12 +48,17 @@ function createGameCard(game) {
   if (game.featured) meta.append(element("span", "", "Featured ✦"));
   const title = element("h3", "game-title", game.title);
   const description = element("p", "game-description", game.description);
+  const creator = typeof game.creator === "string" ? game.creator.trim() : "";
   const link = element("a", "text-link", "Play game ");
   link.href = game.page_url;
   const arrow = element("span", "", "↗");
   arrow.setAttribute("aria-hidden", "true");
   link.append(arrow);
-  info.append(meta, title, description, link);
+  info.append(meta, title, description);
+  const footer = element("div", "game-card-footer");
+  footer.append(link);
+  if (creator) footer.append(element("p", "game-creator", `Created by ${creator}`));
+  info.append(footer);
   card.append(coverLink, info);
   return card;
 }
@@ -119,7 +124,9 @@ function initPlay(games) {
   document.title = `${game.title} — Copper Cloud`;
   document.querySelector("#play-title").textContent = game.title;
   document.querySelector("#play-category").textContent = `${game.category} / THE ARCADE`;
-  document.querySelector("#play-creator").textContent = game.creator;
+  const creator = typeof game.creator === "string" ? game.creator.trim() : "";
+  document.querySelector("#play-creator").textContent = creator;
+  document.querySelector("#play-creator-line").hidden = !creator;
   document.querySelector("#play-description").textContent = game.description;
   document.querySelector("#play-controls").replaceChildren(...game.controls.map((control) => element("li", "", control)));
   document.querySelector("#direct-game-link").href = game.url;
@@ -182,10 +189,12 @@ if (["home", "games", "play"].includes(page)) {
 // Temporary shared under-construction notice (UI-001).
 // Remove this block and .site-construction-notice in site-assets/styles.css to retire it globally.
 if (page !== "submission-review") {
-  const noticeHost = document.querySelector(".site-footer") || document.body;
+  const footer = document.querySelector(".site-footer");
+  const noticeHost = footer?.parentNode || document.body;
   if (noticeHost && typeof noticeHost.append === "function") {
-    const notice = element("p", "site-construction-notice", "Site under construction — pardon our bugs while we keep building Copper Cloud.");
+    const notice = element("p", "site-construction-notice", "Page under construction — pardon our bugs while we keep building Copper Cloud.");
     notice.setAttribute("role", "note");
-    noticeHost.append(notice);
+    if (footer?.parentNode) noticeHost.insertBefore(notice, footer);
+    else noticeHost.append(notice);
   }
 }
