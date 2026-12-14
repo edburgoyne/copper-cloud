@@ -185,7 +185,7 @@
       await navigate("my-games.html");
       await waitFor(() => frame.contentDocument.querySelectorAll(".project-card").length === 2, "two project cards");
       frame.contentDocument.querySelector(".page-heading a.button-primary").click();
-      await waitFor(() => frame.contentWindow.location.pathname.endsWith("/game-studio.html") && new URLSearchParams(frame.contentWindow.location.search).has("new"), "Create New Game link");
+      await waitFor(() => frame.contentWindow.location.pathname.endsWith("/create.html") && new URLSearchParams(frame.contentWindow.location.search).has("new"), "Create New Game link");
       await waitFor(() => frame.contentDocument.querySelector("#status")?.dataset.phase === "ready", "new game editor");
       assert((await store.listProjects()).length === 2 && frame.contentDocument.querySelector("#project-title").textContent === "New game", "Create New Game opens a fresh editor without replacing existing projects");
       await navigate("my-games.html");

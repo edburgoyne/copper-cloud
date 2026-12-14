@@ -241,16 +241,18 @@ SCENES["iron-vanguard-christmas"] = '''
 
 
 def thumbnail_svg(game_id, title, band_color, text_color):
-    """The finished SVG for one game: its scene, plus its title on a band along the bottom."""
+    """The finished 1280x720 (16:9) SVG for one game: its scene, plus its title on a band along the bottom."""
     scene = SCENES[game_id]
     title = title.replace("&", "&amp;")
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200" width="600" height="400" role="img" aria-labelledby="t">
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" role="img" aria-labelledby="t">
   <title id="t">{title} - game thumbnail</title>
-  <clipPath id="round"><rect width="300" height="200" rx="16"/></clipPath>
-  <g clip-path="url(#round)">
+  <clipPath id="bounds"><rect width="1280" height="720"/></clipPath>
+  <g clip-path="url(#bounds)">
+    <g transform="scale(4.266667)">
 {scene}
-    <rect y="162" width="300" height="38" fill="{band_color}" opacity="0.92"/>
-    <text x="150" y="189" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="bold" text-anchor="middle" fill="{text_color}">{title}</text>
+    </g>
+    <rect y="588" width="1280" height="132" fill="{band_color}" opacity="0.93"/>
+    <text x="640" y="672" font-family="Arial, Helvetica, sans-serif" font-size="68" font-weight="bold" text-anchor="middle" fill="{text_color}">{title}</text>
   </g>
 </svg>
 '''

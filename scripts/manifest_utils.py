@@ -85,6 +85,8 @@ def validate_games(games, *, root=ROOT):
         for field in ("published", "featured"):
             if not isinstance(game.get(field), bool):
                 raise ValueError(f"Game {game_id!r} must set {field!r} to true or false.")
+        if "explore" in game and not isinstance(game.get("explore"), bool):
+            raise ValueError(f"Game {game_id!r} must set 'explore' to true or false.")
         controls = game.get("controls")
         if not isinstance(controls, list) or not controls or any(
             not isinstance(control, str) or not control.strip() for control in controls

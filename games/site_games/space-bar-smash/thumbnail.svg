@@ -1,7 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200" width="600" height="400" role="img" aria-labelledby="t">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" role="img" aria-labelledby="t">
   <title id="t">Space Bar Smash - game thumbnail</title>
-  <clipPath id="round"><rect width="300" height="200" rx="16"/></clipPath>
-  <g clip-path="url(#round)">
+  <clipPath id="bounds"><rect width="1280" height="720"/></clipPath>
+  <g clip-path="url(#bounds)">
+    <g transform="scale(4.266667)">
 
 <rect width="300" height="200" fill="#19162a"/>
 <g stroke-linecap="round" stroke-width="4">
@@ -16,7 +17,8 @@
 <g><path d="M30 160 q6 -26 12 0 z M70 160 q8 -34 16 0 z M120 160 q6 -22 12 0 z M170 160 q8 -30 16 0 z M220 160 q6 -26 12 0 z M260 160 q7 -32 14 0 z" fill="#ff5014"/>
 <path d="M33 160 q3 -12 6 0 z M74 160 q4 -16 8 0 z M123 160 q3 -10 6 0 z M174 160 q4 -14 8 0 z M223 160 q3 -12 6 0 z M263 160 q4 -14 8 0 z" fill="#ffd060"/></g>
 
-    <rect y="162" width="300" height="38" fill="#19162a" opacity="0.92"/>
-    <text x="150" y="189" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="bold" text-anchor="middle" fill="#ffcd46">Space Bar Smash</text>
+    </g>
+    <rect y="588" width="1280" height="132" fill="#19162a" opacity="0.93"/>
+    <text x="640" y="672" font-family="Arial, Helvetica, sans-serif" font-size="68" font-weight="bold" text-anchor="middle" fill="#ffcd46">Space Bar Smash</text>
   </g>
 </svg>

@@ -39,17 +39,30 @@ function coverUrl(project) {
   catch { return DEFAULT_COVER; }
 }
 
+function thumbBgUrl(src) {
+  return src ? `url("${String(src).replace(/["\\]/g, "\\$&")}")` : "";
+}
+
 function renderProject(project, submissionsByProject, lookupFailed) {
   const card = document.createElement("article");
   card.className = "project-card";
   card.dataset.projectId = project.id;
   const art = document.createElement("div");
-  art.className = "project-thumbnail";
+  art.className = "project-thumbnail game-thumb";
+  const initialSrc = coverUrl(project);
   const image = document.createElement("img");
-  image.src = coverUrl(project);
+  const bg = document.createElement("span");
+  bg.className = "game-thumb-bg";
+  bg.setAttribute("aria-hidden", "true");
+  image.src = initialSrc;
+  bg.style.backgroundImage = thumbBgUrl(initialSrc);
   image.alt = project.cover ? `Cover image for ${project.title}` : "";
-  image.addEventListener("error", () => { image.src = DEFAULT_COVER; image.alt = ""; }, { once: true });
-  art.append(image);
+  image.addEventListener("error", () => {
+    image.src = DEFAULT_COVER;
+    image.alt = "";
+    bg.style.backgroundImage = thumbBgUrl(DEFAULT_COVER);
+  }, { once: true });
+  art.append(image, bg);
 
   const body = document.createElement("div");
   body.className = "project-card-body";
@@ -71,7 +84,7 @@ function renderProject(project, submissionsByProject, lookupFailed) {
 
   const open = document.createElement("a");
   open.className = "button button-primary button-small";
-  open.href = `./game-studio.html?project=${encodeURIComponent(project.id)}`;
+  open.href = `./create.html?project=${encodeURIComponent(project.id)}#studio`;
   open.textContent = "Open / Edit";
   actions.append(open);
   actions.append(actionButton("Export .py", () => projectStore.exportProjectSource(project.title, project.source)));

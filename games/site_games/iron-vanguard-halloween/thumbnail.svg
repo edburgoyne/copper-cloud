@@ -1,7 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200" width="600" height="400" role="img" aria-labelledby="t">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" role="img" aria-labelledby="t">
   <title id="t">Iron Vanguard: Halloween - game thumbnail</title>
-  <clipPath id="round"><rect width="300" height="200" rx="16"/></clipPath>
-  <g clip-path="url(#round)">
+  <clipPath id="bounds"><rect width="1280" height="720"/></clipPath>
+  <g clip-path="url(#bounds)">
+    <g transform="scale(4.266667)">
 
 <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#12081e"/><stop offset="1" stop-color="#6e3240"/></linearGradient></defs>
 <rect width="300" height="200" fill="url(#sky)"/>
@@ -28,7 +29,8 @@
 <g stroke="#ff46e6" stroke-width="4" stroke-linecap="round"><line x1="124" y1="111" x2="140" y2="109"/></g>
 <circle cx="150" cy="108" r="6" fill="#ffffff"/>
 
-    <rect y="162" width="300" height="38" fill="#1e0e26" opacity="0.92"/>
-    <text x="150" y="189" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="bold" text-anchor="middle" fill="#ff8c28">Iron Vanguard: Halloween</text>
+    </g>
+    <rect y="588" width="1280" height="132" fill="#1e0e26" opacity="0.93"/>
+    <text x="640" y="672" font-family="Arial, Helvetica, sans-serif" font-size="68" font-weight="bold" text-anchor="middle" fill="#ff8c28">Iron Vanguard: Halloween</text>
   </g>
 </svg>

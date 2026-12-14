@@ -17,6 +17,7 @@
       "version": "1.0.0",
       "published": true,
       "featured": true,
+      "explore": false,
       "source": "games/site_games/dino-runner/main.py",
       "assets": "games/site_games/dino-runner/assets",
       "thumbnail": "games/site_games/dino-runner/dino-runner.svg",
@@ -42,6 +43,7 @@
       "version": "1.0.0",
       "published": true,
       "featured": true,
+      "explore": false,
       "source": "games/site_games/battle-royale/main.py",
       "assets": "games/site_games/battle-royale/assets",
       "thumbnail": "games/site_games/battle-royale/thumbnail.svg",
@@ -65,6 +67,7 @@
       "version": "1.0.0",
       "published": true,
       "featured": true,
+      "explore": false,
       "source": "games/site_games/iron-vanguard/main.py",
       "thumbnail": "games/site_games/iron-vanguard/thumbnail.svg",
       "thumbnail_alt": "Iron Vanguard action game."
@@ -86,6 +89,7 @@
       "version": "1.0.0",
       "published": true,
       "featured": false,
+      "explore": false,
       "source": "games/site_games/iron-vanguard-simple/main.py",
       "thumbnail": "games/site_games/iron-vanguard-simple/thumbnail.svg",
       "thumbnail_alt": "Iron Vanguard Simple action game."
@@ -109,6 +113,7 @@
       "version": "1.0.0",
       "published": true,
       "featured": false,
+      "explore": true,
       "source": "games/site_games/iron-vanguard-halloween/main.py",
       "thumbnail": "games/site_games/iron-vanguard-halloween/thumbnail.svg",
       "thumbnail_alt": "Halloween-themed Iron Vanguard game."
@@ -132,6 +137,7 @@
       "version": "1.0.0",
       "published": true,
       "featured": false,
+      "explore": false,
       "source": "games/site_games/iron-vanguard-christmas/main.py",
       "thumbnail": "games/site_games/iron-vanguard-christmas/thumbnail.svg",
       "thumbnail_alt": "Christmas-themed Iron Vanguard game."
@@ -154,6 +160,7 @@
       "version": "1.0.0",
       "published": true,
       "featured": false,
+      "explore": true,
       "source": "games/site_games/rotor-rumble/main.py",
       "thumbnail": "games/site_games/rotor-rumble/thumbnail.svg",
       "thumbnail_alt": "Rotor Rumble helicopter arena game."
@@ -176,6 +183,7 @@
       "version": "1.0.0",
       "published": true,
       "featured": false,
+      "explore": true,
       "source": "games/site_games/block-crawler/main.py",
       "thumbnail": "games/site_games/block-crawler/thumbnail.svg",
       "thumbnail_alt": "Block Crawler dungeon adventure game."
@@ -197,6 +205,7 @@
       "version": "1.0.0",
       "published": true,
       "featured": false,
+      "explore": true,
       "source": "games/site_games/chess/main.py",
       "thumbnail": "games/site_games/chess/thumbnail.svg",
       "thumbnail_alt": "Chess board game."
@@ -218,6 +227,7 @@
       "version": "1.0.0",
       "published": true,
       "featured": false,
+      "explore": true,
       "source": "games/site_games/cookie-bakery-tycoon/main.py",
       "thumbnail": "games/site_games/cookie-bakery-tycoon/thumbnail.svg",
       "thumbnail_alt": "Cookie Bakery Tycoon idle game."
@@ -239,6 +249,7 @@
       "version": "1.0.0",
       "published": true,
       "featured": false,
+      "explore": true,
       "source": "games/site_games/space-bar-smash/main.py",
       "thumbnail": "games/site_games/space-bar-smash/thumbnail.svg",
       "thumbnail_alt": "Space Bar Smash party game."
@@ -263,6 +274,7 @@
       "version": "1.0.0",
       "published": true,
       "featured": false,
+      "explore": true,
       "source": "games/site_games/pong/main.py",
       "assets": "games/site_games/pong/assets",
       "thumbnail": "games/site_games/pong/thumbnail.svg",
@@ -285,6 +297,7 @@
       "version": "1.0.0",
       "published": true,
       "featured": false,
+      "explore": true,
       "source": "games/site_games/dvd-bounce/main.py",
       "thumbnail": "games/site_games/dvd-bounce/thumbnail.svg",
       "thumbnail_alt": "DVD Bounce screensaver game."

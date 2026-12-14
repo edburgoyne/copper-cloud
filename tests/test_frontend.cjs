@@ -8,7 +8,7 @@ const { pathToFileURL } = require("node:url");
 const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "../site-assets/site.js"), "utf8");
-const studioPage = fs.readFileSync(path.join(__dirname, "../game-studio.html"), "utf8");
+const studioPage = fs.readFileSync(path.join(__dirname, "../create.html"), "utf8");
 const studioProjects = fs.readFileSync(path.join(__dirname, "../site-assets/studio-projects.js"), "utf8");
 const studioHost = fs.readFileSync(path.join(__dirname, "../experiments/browser-pygame-studio/studio.js"), "utf8");
 const studioSandbox = fs.readFileSync(path.join(__dirname, "../experiments/browser-pygame-studio/sandbox.html"), "utf8");
@@ -71,9 +71,23 @@ async function setup(page, options = {}) {
   const frame = node("#game-frame");
   frame.requestFullscreen = async () => { document.fullscreenElement = frame; };
   const errors = [];
+  const historyCalls = [];
   const context = {
     document,
-    window: { location: { search: options.search ?? "" } },
+    window: {
+      location: {
+        href: `https://copper.example/${page}.html${options.search ?? ""}${options.hash ?? ""}`,
+        pathname: `/${page}.html`,
+        search: options.search ?? "",
+        hash: options.hash ?? "",
+      },
+      addEventListener: (...args) => node("window").addEventListener(...args),
+      scrollTo: () => {},
+    },
+    history: {
+      replaceState: (_state, _title, url) => historyCalls.push(String(url)),
+    },
+    URL,
     URLSearchParams,
     console: { error: (...args) => errors.push(args) },
     fetch: async (url, fetchOptions) => {
@@ -85,7 +99,7 @@ async function setup(page, options = {}) {
   };
   vm.runInNewContext(source, context);
   await new Promise(setImmediate);
-  return { node, document, errors };
+  return { node, document, errors, historyCalls };
 }
 
 test("homepage shows featured entries and a discovery selection from the registry", async () => {
@@ -184,9 +198,13 @@ test("compact navigation exposes and closes its menu", async () => {
 test("Game Studio is discoverable and exposes saved project controls", () => {
   for (const filename of ["index.html", "games.html", "play.html", "create.html", "about.html", "game-studio.html", "my-games.html"]) {
     const page = fs.readFileSync(path.join(__dirname, `../${filename}`), "utf8");
-    assert.match(page, /href="\.\/game-studio\.html"/);
+    assert.match(page, /href="\.\/create\.html(?:#studio)?"/);
   }
-  assert.ok((fs.readFileSync(path.join(__dirname, "../games.html"), "utf8").match(/href="\.\/game-studio\.html"/g) || []).length >= 2);
+  assert.match(fs.readFileSync(path.join(__dirname, "../games.html"), "utf8"), /href="\.\/create\.html#studio"/);
+  assert.match(studioPage, /id="tab-guide"/);
+  assert.match(studioPage, /id="tab-studio"/);
+  assert.match(studioPage, /id="panel-guide"/);
+  assert.match(studioPage, /id="panel-studio"/);
   assert.match(studioPage, /id="code"/);
   assert.match(studioPage, /id="save-project"/);
   assert.match(studioPage, /id="import-file"/);
@@ -195,12 +213,40 @@ test("Game Studio is discoverable and exposes saved project controls", () => {
   assert.match(studioPage, /id="stop"/);
   assert.match(studioPage, /id="restart"/);
   assert.match(studioPage, /data-studio-mode="editor"/);
+  assert.match(studioPage, /id="load-project-trigger"/);
+  assert.match(studioPage, /id="load-project-dialog"/);
+  assert.match(studioPage, /id="load-new-game"/);
   assert.match(studioPage, /href="\.\/my-games\.html"/);
   assert.doesNotMatch(studioPage, /readonly|contenteditable/i);
 });
 
+test("create workshop tabs switch seamlessly and honor deep links", async () => {
+  const defaultView = await setup("create");
+  assert.equal(defaultView.node("#panel-guide").hidden, false);
+  assert.equal(defaultView.node("#panel-studio").hidden, true);
+  assert.equal(defaultView.node("#tab-guide").getAttribute("aria-selected"), "true");
+  assert.equal(defaultView.node("#tab-studio").getAttribute("aria-selected"), "false");
+
+  defaultView.node("#tab-studio").dispatch("click");
+  assert.equal(defaultView.node("#panel-guide").hidden, true);
+  assert.equal(defaultView.node("#panel-studio").hidden, false);
+  assert.equal(defaultView.historyCalls.at(-1), "/create.html#studio");
+
+  defaultView.node("#tab-studio").dispatch("keydown", { key: "ArrowLeft", preventDefault() {} });
+  assert.equal(defaultView.node("#panel-guide").hidden, false);
+  assert.equal(defaultView.node("#panel-studio").hidden, true);
+  assert.equal(defaultView.historyCalls.at(-1), "/create.html");
+
+  for (const opts of [{ hash: "#studio" }, { search: "?project=abc" }, { search: "?edit=1" }]) {
+    const deep = await setup("create", opts);
+    assert.equal(deep.node("#panel-guide").hidden, true);
+    assert.equal(deep.node("#panel-studio").hidden, false);
+    assert.equal(deep.node("#tab-studio").getAttribute("aria-selected"), "true");
+  }
+});
+
 test("shared auth navigation is initialized on every site page and uses profiles for usernames", () => {
-  for (const filename of ["index.html", "games.html", "play.html", "create.html", "about.html", "game-studio.html", "my-games.html", "review-submissions.html", "auth.html", "account.html", "forgot-password.html", "reset-password.html"]) {
+  for (const filename of ["index.html", "games.html", "play.html", "create.html", "local-setup.html", "about.html", "game-studio.html", "my-games.html", "review-submissions.html", "auth.html", "account.html", "forgot-password.html", "reset-password.html"]) {
     const page = fs.readFileSync(path.join(__dirname, `../${filename}`), "utf8");
     assert.match(page, /id="auth-nav"/);
     assert.match(page, /site-assets\/auth-ui\.js/);
@@ -213,7 +259,7 @@ test("shared auth navigation is initialized on every site page and uses profiles
   assert.match(authApi, /from\("profiles"\)\.select\("id, username, role, created_at"\)/);
   assert.match(authUi, /Log In/);
   assert.match(authUi, /Sign Up/);
-  assert.match(authUi, /Account/);
+  assert.match(authUi, /Account[\s\S]*My Games/);
   assert.match(authUi, /Log Out/);
   assert.match(authUi, /\["admin", "super_admin"\]\.includes\(data\.role\)/);
   assert.match(authUi, /renderVersion/);

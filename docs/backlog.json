@@ -43,16 +43,6 @@
       "spec": "docs/stories/CRT-002.md"
     },
     {
-      "id": "UI-002",
-      "title": "General user-facing frontend visual redesign",
-      "status": "backlog",
-      "priority": "low",
-      "depends_on": [
-        "CRT-001"
-      ],
-      "spec": "docs/stories/UI-002.md"
-    },
-    {
       "id": "STU-001",
       "title": "Investigate Studio versus Pygbag compatibility gaps",
       "status": "backlog",

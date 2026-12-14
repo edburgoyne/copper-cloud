@@ -8,20 +8,45 @@ function profileId(session) { return session?.user?.id; }
 async function initNav() {
   document.querySelectorAll(".header-space").forEach((host) => { host.className = "auth-nav"; host.id = "auth-nav"; });
   let renderVersion = 0;
+  const syncAdminNav = (showAdmin) => {
+    const nav = $("#site-nav") || $(".site-nav");
+    if (!nav) return;
+    let adminLink = nav.querySelector("[data-admin-nav]");
+    if (!showAdmin) {
+      adminLink?.remove();
+      return;
+    }
+    if (!adminLink) {
+      adminLink = document.createElement("a");
+      adminLink.href = "./review-submissions.html";
+      adminLink.dataset.adminNav = "true";
+      adminLink.textContent = "Admin";
+      nav.append(adminLink);
+    }
+    if (document.body.dataset.page === "submission-review") adminLink.setAttribute("aria-current", "page");
+    else adminLink.removeAttribute("aria-current");
+  };
   const render = async (session) => {
     const host = $("#auth-nav"); if (!host) return;
     const version = ++renderVersion;
-    if (!session?.user) { host.innerHTML = '<a href="./auth.html">Log In</a><a class="button button-primary nav-signup" href="./auth.html?mode=signup">Sign Up</a>'; return; }
-    host.innerHTML = `<span>${escapeText(session.user.email || "Account")}</span><span class="auth-nav-loading">Loading account…</span>`;
+    if (!session?.user) {
+      syncAdminNav(false);
+      host.innerHTML = '<a class="auth-nav-link" href="./auth.html">Log In</a><a class="button button-primary nav-signup" href="./auth.html?mode=signup">Sign Up</a>';
+      return;
+    }
+    host.innerHTML = `<span class="auth-nav-user">${escapeText(session.user.email || "Account")}</span><span class="auth-nav-loading">Loading…</span>`;
     try {
       const { data, error } = await auth.getProfile(profileId(session));
       if (version !== renderVersion) return;
       if (error || !data) throw error || new Error("Account profile is unavailable.");
-      const reviewLink = ["admin", "super_admin"].includes(data.role) ? `<a href="./review-submissions.html"${document.body.dataset.page === "submission-review" ? ' aria-current="page"' : ""}>Admin</a>` : "";
-      host.innerHTML = `<span>${escapeText(data.username)}</span>${reviewLink}<a href="./account.html">Account</a><button type="button" data-logout>Log Out</button>`;
+      syncAdminNav(["admin", "super_admin"].includes(data.role));
+      const myGamesCurrent = document.body.dataset.page === "my-games" ? ' aria-current="page"' : "";
+      const accountCurrent = document.body.dataset.page === "account" ? ' aria-current="page"' : "";
+      host.innerHTML = `<a class="auth-nav-link" href="./account.html"${accountCurrent}>Account</a><a class="auth-nav-link" href="./my-games.html"${myGamesCurrent}>My Games</a><span class="auth-nav-user">${escapeText(data.username)}</span><button type="button" class="auth-nav-logout" data-logout>Log Out</button>`;
     } catch {
       if (version !== renderVersion) return;
-      host.innerHTML = '<a href="./account.html">Account</a><button type="button" data-logout>Log Out</button>';
+      syncAdminNav(false);
+      host.innerHTML = '<a class="auth-nav-link" href="./account.html">Account</a><a class="auth-nav-link" href="./my-games.html">My Games</a><button type="button" class="auth-nav-logout" data-logout>Log Out</button>';
     }
   };
   const migrateOnSignIn = (session) => {

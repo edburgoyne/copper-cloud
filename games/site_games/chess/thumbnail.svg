@@ -1,7 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200" width="600" height="400" role="img" aria-labelledby="t">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" role="img" aria-labelledby="t">
   <title id="t">Chess - game thumbnail</title>
-  <clipPath id="round"><rect width="300" height="200" rx="16"/></clipPath>
-  <g clip-path="url(#round)">
+  <clipPath id="bounds"><rect width="1280" height="720"/></clipPath>
+  <g clip-path="url(#bounds)">
+    <g transform="scale(4.266667)">
 
 <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a2c36"/><stop offset="1" stop-color="#16171e"/></linearGradient></defs>
 <rect width="300" height="200" fill="url(#bg)"/>
@@ -25,7 +26,8 @@
 <path d="M130 70 q30 -30 50 0" fill="none" stroke="#ffd66e" stroke-width="3" stroke-dasharray="5 4"/>
 <path d="M176 64 l6 6 l-9 2 z" fill="#ffd66e"/>
 
-    <rect y="162" width="300" height="38" fill="#2a2c36" opacity="0.92"/>
-    <text x="150" y="189" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="bold" text-anchor="middle" fill="#ffd66e">Chess</text>
+    </g>
+    <rect y="588" width="1280" height="132" fill="#2a2c36" opacity="0.93"/>
+    <text x="640" y="672" font-family="Arial, Helvetica, sans-serif" font-size="68" font-weight="bold" text-anchor="middle" fill="#ffd66e">Chess</text>
   </g>
 </svg>

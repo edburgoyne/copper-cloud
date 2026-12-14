@@ -11,7 +11,7 @@ from manifest_utils import load_manifest, resolve_manifest_path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SITE_FILES = ("index.html", "games.html", "play.html", "create.html", "about.html", "game-studio.html", "my-games.html", "review-submissions.html", "auth.html", "account.html", "forgot-password.html", "reset-password.html", "GAME_CREATION_GUIDE.md")
+SITE_FILES = ("index.html", "games.html", "play.html", "create.html", "local-setup.html", "about.html", "game-studio.html", "my-games.html", "review-submissions.html", "auth.html", "account.html", "forgot-password.html", "reset-password.html", "GAME_CREATION_GUIDE.md")
 
 
 def build_game_studio_runtime(root, staged_site):
@@ -96,22 +96,23 @@ def assemble_site(root=ROOT):
             thumbnail_destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(thumbnail, thumbnail_destination)
 
-            public_games.append(
-                {
-                    "id": game_id,
-                    "title": game["title"],
-                    "description": game["description"],
-                    "category": game["category"],
-                    "creator": game["creator"],
-                    "controls": game["controls"],
-                    "aspect_ratio": game["aspect_ratio"],
-                    "featured": game["featured"],
-                    "thumbnail": "./" + quote(thumbnail_relative.as_posix(), safe="/"),
-                    "thumbnail_alt": game["thumbnail_alt"],
-                    "url": "./" + route.as_posix() + "/",
-                    "page_url": "./play.html?game=" + quote(game_id, safe=""),
-                }
-            )
+            entry = {
+                "id": game_id,
+                "title": game["title"],
+                "description": game["description"],
+                "category": game["category"],
+                "creator": game["creator"],
+                "controls": game["controls"],
+                "aspect_ratio": game["aspect_ratio"],
+                "featured": game["featured"],
+                "thumbnail": "./" + quote(thumbnail_relative.as_posix(), safe="/"),
+                "thumbnail_alt": game["thumbnail_alt"],
+                "url": "./" + route.as_posix() + "/",
+                "page_url": "./play.html?game=" + quote(game_id, safe=""),
+            }
+            if "explore" in game:
+                entry["explore"] = game["explore"]
+            public_games.append(entry)
             print(f"Added {game_id} at /{route.as_posix()}/")
 
         for filename in SITE_FILES:

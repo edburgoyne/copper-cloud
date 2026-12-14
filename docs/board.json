@@ -77,7 +77,7 @@
     {
       "id": "GAME-001",
       "title": "Display developer credits on game cards and game pages",
-      "status": "testing",
+      "status": "complete",
       "priority": "medium",
       "depends_on": [],
       "spec": "docs/stories/GAME-001.md"
@@ -85,7 +85,7 @@
     {
       "id": "GAME-002",
       "title": "Remove leave-page warning from published games",
-      "status": "testing",
+      "status": "in progress",
       "priority": "medium",
       "depends_on": [],
       "spec": "docs/stories/GAME-002.md"
@@ -110,6 +110,16 @@
         "REV-003"
       ],
       "spec": "docs/stories/UI-003.md"
+    },
+    {
+      "id": "UI-002",
+      "title": "General user-facing frontend visual redesign",
+      "status": "complete",
+      "priority": "low",
+      "depends_on": [
+        "CRT-001"
+      ],
+      "spec": "docs/stories/UI-002.md"
     }
   ]
 }

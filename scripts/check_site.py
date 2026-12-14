@@ -26,7 +26,7 @@ def check_site(root=ROOT):
     for filename in (
         "styles.css", "site.js", "logo.svg", "favicon.svg", "game-placeholder.svg",
         "game-studio-sample.py", "game-studio-preview.svg", "supabase-config.js",
-        "supabase-client.js", "auth.js", "auth-ui.js", "project-store.js", "cloud-projects.js", "my-games.js", "studio-projects.js", "submissions.js", "submission-ui.js", "review-submissions.js",
+        "supabase-client.js", "auth.js", "auth-ui.js", "guide-lessons.js", "project-store.js", "cloud-projects.js", "my-games.js", "studio-projects.js", "submissions.js", "submission-ui.js", "review-submissions.js",
     ):
         if not (site / "site-assets" / filename).is_file():
             raise ValueError(f"Assembled site asset is missing: {filename}")
@@ -66,33 +66,37 @@ def check_site(root=ROOT):
                 raise ValueError(
                     f"Public game {manifest_game['id']!r} has incorrect {field!r} metadata."
                 )
+        if "explore" in manifest_game and public_game.get("explore") != manifest_game["explore"]:
+            raise ValueError(
+                f"Public game {manifest_game['id']!r} has incorrect 'explore' metadata."
+            )
 
     frontend_script = (site / "site-assets" / "site.js").read_text(encoding="utf-8")
     for marker in ('fetch("./games.json"', 'cache: "no-cache"', "createGameCard", "game.page_url"):
         if marker not in frontend_script:
             raise ValueError(f"Frontend does not appear to load and render games.json ({marker}).")
-    html_pages = ("index.html", "games.html", "play.html", "create.html", "about.html", "game-studio.html", "my-games.html", "review-submissions.html", "auth.html", "account.html", "forgot-password.html", "reset-password.html")
+    html_pages = ("index.html", "games.html", "play.html", "create.html", "local-setup.html", "about.html", "game-studio.html", "my-games.html", "review-submissions.html", "auth.html", "account.html", "forgot-password.html", "reset-password.html")
     for filename in html_pages:
         page = (site / filename).read_text(encoding="utf-8")
         if "./site-assets/styles.css" not in page or "./site-assets/site.js" not in page:
             raise ValueError(f"Site page {filename!r} is missing shared frontend assets.")
         if "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" not in page or './site-assets/auth-ui.js' not in page:
             raise ValueError(f"Site page {filename!r} is missing shared authentication initialization.")
-        if 'href="./game-studio.html"' not in page:
-            raise ValueError(f"Site page {filename!r} is missing the Game Studio navigation link.")
+        if 'href="./create.html"' not in page:
+            raise ValueError(f"Site page {filename!r} is missing the Create navigation link.")
         if 'id="auth-nav"' not in page:
             raise ValueError(f"Site page {filename!r} is missing the shared account navigation mount.")
 
     games_page = (site / "games.html").read_text(encoding="utf-8")
-    if games_page.count('href="./game-studio.html"') < 2:
+    if 'href="./create.html#studio"' not in games_page:
         raise ValueError("Games page is missing its contextual Game Studio link.")
 
-    studio_page = (site / "game-studio.html").read_text(encoding="utf-8")
-    for marker in ('id="code"', 'id="save-project"', 'id="import-file"', 'id="export-source"', 'id="run"', 'id="stop"', 'id="restart"', 'href="./my-games.html"'):
+    studio_page = (site / "create.html").read_text(encoding="utf-8")
+    for marker in ('id="tab-guide"', 'id="tab-studio"', 'id="panel-guide"', 'id="panel-studio"', 'id="code"', 'id="save-project"', 'id="import-file"', 'id="export-source"', 'id="run"', 'id="stop"', 'id="restart"', 'href="./my-games.html"'):
         if marker not in studio_page:
-            raise ValueError(f"Game Studio page is missing project editor markup ({marker}).")
+            raise ValueError(f"Create / Game Studio page is missing required markup ({marker}).")
     if "readonly" in studio_page.lower() or 'data-studio-mode="editor"' not in studio_page:
-        raise ValueError("Game Studio must expose its editable project editor.")
+        raise ValueError("Create / Game Studio must expose its editable project editor.")
 
     my_games_page = (site / "my-games.html").read_text(encoding="utf-8")
     for marker in ('id="submission-form"', 'id="submission-project"', 'id="submission-title"', 'id="submission-description"', 'id="submission-controls"', 'id="submission-cover-preview"', 'The cover image saved with this game will carry over to the submission.', 'id="submissions-grid"', 'site-assets/submission-ui.js'):
