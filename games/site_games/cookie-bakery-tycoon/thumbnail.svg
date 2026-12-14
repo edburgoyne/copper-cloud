@@ -1,7 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200" width="600" height="400" role="img" aria-labelledby="t">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" role="img" aria-labelledby="t">
   <title id="t">Cookie Bakery Tycoon - game thumbnail</title>
-  <clipPath id="round"><rect width="300" height="200" rx="16"/></clipPath>
-  <g clip-path="url(#round)">
+  <clipPath id="bounds"><rect width="1280" height="720"/></clipPath>
+  <g clip-path="url(#bounds)">
+    <g transform="scale(4.266667)">
 
 <defs><radialGradient id="glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#ffe9a8"/><stop offset="1" stop-color="#f1e0c3" stop-opacity="0"/></radialGradient></defs>
 <rect width="300" height="200" fill="#f1e0c3"/>
@@ -16,7 +17,8 @@
 <rect x="230" y="92" width="56" height="44" rx="6" fill="#fffae8" stroke="#e1af3c" stroke-width="2"/>
 <rect x="238" y="100" width="40" height="6" rx="2" fill="#5a3c23"/><rect x="238" y="112" width="26" height="4" rx="2" fill="#a07850"/><rect x="238" y="122" width="34" height="4" rx="2" fill="#a07850"/>
 
-    <rect y="162" width="300" height="38" fill="#f1e0c3" opacity="0.92"/>
-    <text x="150" y="189" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="bold" text-anchor="middle" fill="#8a5a30">Cookie Bakery Tycoon</text>
+    </g>
+    <rect y="588" width="1280" height="132" fill="#f1e0c3" opacity="0.93"/>
+    <text x="640" y="672" font-family="Arial, Helvetica, sans-serif" font-size="68" font-weight="bold" text-anchor="middle" fill="#8a5a30">Cookie Bakery Tycoon</text>
   </g>
 </svg>

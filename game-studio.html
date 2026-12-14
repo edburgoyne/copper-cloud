@@ -2,46 +2,18 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#17191b">
+  <meta http-equiv="refresh" content="0; url=./create.html#studio">
   <meta name="description" content="Write, run, and save your Python games in the Copper Cloud Game Studio."><title>Game Studio — Copper Cloud</title>
-  <link rel="icon" type="image/svg+xml" href="./site-assets/favicon.svg"><link rel="stylesheet" href="./site-assets/styles.css"><script src="./site-assets/site.js" defer></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script type="module" src="./site-assets/auth-ui.js"></script><script type="module" src="./site-assets/studio-projects.js"></script><script src="./site-assets/game-studio-runtime/studio.js" defer></script>
+  <link rel="icon" type="image/svg+xml" href="./site-assets/favicon.svg"><link rel="stylesheet" href="./site-assets/styles.css"><script src="./site-assets/site.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script type="module" src="./site-assets/auth-ui.js"></script>
+  <script>location.replace(new URL("./create.html" + location.search + "#studio", location.href));</script>
 </head>
-<body data-page="game-studio" data-studio-mode="editor" data-sample-source="./site-assets/game-studio-sample.py" data-sandbox-url="./site-assets/game-studio-runtime/sandbox.html">
+<body data-page="game-studio">
   <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header"><div class="shell header-inner"><a class="brand" href="./" aria-label="Copper Cloud home"><img src="./site-assets/logo.svg" alt="" width="42" height="42"><span>COPPER<span class="brand-light"> CLOUD</span><small>THE COMMUNITY ARCADE</small></span></a><button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu <span aria-hidden="true">☰</span></button><nav class="site-nav" id="site-nav" aria-label="Main navigation"><a href="./games.html">Games</a><a href="./create.html">Create</a><a href="./game-studio.html" aria-current="page">Game Studio</a><a href="./my-games.html">My Games</a><a href="./about.html">About</a></nav><div class="auth-nav" id="auth-nav"></div></div></header>
-  <main id="main" class="shell page-main studio-page">
-    <a class="back-link" href="./games.html"><span aria-hidden="true">←</span> Back to the arcade</a>
-    <div class="page-heading page-heading-wide"><p class="eyebrow"><span class="eyebrow-line"></span> THE WORKSHOP / BETA</p><h1>Game Studio<span class="heading-dot">.</span></h1><p>Write a Python game, try it in the isolated preview, and save it to My Games when you’re ready. The Python runtime starts when you press Run.</p><a class="text-link" href="./my-games.html">View My Games <span aria-hidden="true">→</span></a></div>
-
-    <section class="section studio-demo" aria-labelledby="sample-title">
-      <div class="section-heading"><div><p class="eyebrow">PYTHON / PYGAME</p><h2 id="sample-title"><span id="project-title">New game</span><span class="heading-dot">.</span></h2><p class="section-intro">Changes stay in the editor until you choose Save game. Unsaved drafts are recovered in this browser when possible.</p></div><a class="text-link" href="./site-assets/game-studio-sample.py" download>Download sample source <span aria-hidden="true">↓</span></a></div>
-      <div class="studio-workspace">
-        <section class="studio-panel" aria-labelledby="source-heading">
-          <div class="studio-panel-heading"><div><p class="eyebrow">PYTHON / EDITOR</p><h3 id="source-heading">Game source</h3></div><span class="read-only-tag">EXPLICIT SAVE</span></div>
-          <label class="sr-only" for="code">Python game source code</label>
-          <textarea id="code" class="studio-code" wrap="off" spellcheck="false" aria-describedby="source-status">Loading editor…</textarea>
-          <div class="studio-source-actions"><button id="save-project" class="button button-primary button-small" type="button" disabled>Save game</button><span id="save-state" class="studio-inline-status" role="status">Loading editor…</span><button id="copy-source" class="button button-secondary button-small" type="button">Copy source</button><button id="export-source" class="button button-secondary button-small" type="button">Export .py</button><label class="button button-secondary button-small project-photo-label" for="import-file">Import .py</label><input id="import-file" class="sr-only" type="file" accept=".py,text/x-python" aria-label="Import Python source file"><button id="restore-draft" class="button button-secondary button-small" type="button" hidden>Restore unsaved draft</button><p id="source-status" class="studio-inline-status" role="status"></p><p id="project-notice" class="studio-inline-status" role="status"></p></div>
-        </section>
-
-        <section class="studio-panel" aria-labelledby="preview-heading">
-          <div class="studio-panel-heading"><div><p class="eyebrow">GAME PREVIEW</p><h3 id="preview-heading">Your game</h3></div><span class="read-only-tag">ISOLATED PREVIEW</span></div>
-          <div class="studio-preview"><img src="./site-assets/game-studio-preview.svg" alt="" aria-hidden="true" width="800" height="400"><canvas id="preview" width="800" height="400" tabindex="0" aria-label="Python game preview. Click here to focus keyboard controls."></canvas></div>
-          <div class="studio-actions" aria-label="Demo controls">
-            <button id="run" class="button button-primary" type="button" disabled>Run</button>
-            <button id="stop" class="button button-secondary button-small" type="button" disabled>Stop</button>
-            <button id="restart" class="button button-secondary button-small" type="button" disabled>Restart</button>
-          </div>
-          <p id="status" class="studio-run-status" role="status" data-phase="loading">Loading the editor…</p>
-          <div class="studio-controls"><h4>Preview controls</h4><p>Keyboard and mouse events go to the preview while it is focused. Controls depend on your Python game. A fresh worker is created for each Run or Restart.</p></div>
-        </section>
-      </div>
-
-      <div class="studio-output-grid">
-        <section class="studio-output-panel" aria-labelledby="console-heading"><div class="studio-panel-heading"><div><p class="eyebrow">PROGRAM OUTPUT</p><h3 id="console-heading">Console</h3></div><button id="copy-console" class="button button-secondary button-small" type="button">Copy output</button></div><p id="copy-status" class="studio-inline-status" role="status"></p><pre id="console" aria-live="polite" aria-label="Python program output"></pre><span id="editor-status" class="sr-only" role="status"></span></section>
-        <section class="studio-error-panel" aria-labelledby="error-heading"><p class="eyebrow">PYTHON HELP</p><section id="python-error" class="error-panel" aria-live="polite" hidden><h3 id="error-heading">Python error</h3><p id="error-explanation"></p><p id="error-location"></p><pre id="error-traceback"></pre><button id="copy-error" class="button button-secondary button-small" type="button">Copy error details</button><p id="error-copy-status" class="studio-inline-status" role="status"></p></section><p id="diagnostic-summary" class="diagnostic-summary" role="status" hidden></p><details id="runtime-details" hidden><summary>Runtime diagnostics and technical details</summary><pre id="runtime-console" aria-label="Technical runtime details"></pre></details></section>
-      </div>
-      <p class="studio-doc-link"><a class="text-link" href="./GAME_CREATION_GUIDE.md">Read the game creation guide <span aria-hidden="true">↗</span></a></p>
-    </section>
+  <header class="site-header"><div class="shell header-inner"><a class="brand" href="./" aria-label="Copper Cloud home"><img src="./site-assets/logo.svg" alt="" width="36" height="36"><span>COPPER<span class="brand-light"> CLOUD</span><small>THE COMMUNITY ARCADE</small></span></a><button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu <span aria-hidden="true">☰</span></button><nav class="site-nav" id="site-nav" aria-label="Main navigation"><a href="./games.html">Games</a><a href="./create.html" aria-current="page">Create</a><a href="./about.html">About</a></nav><div class="auth-nav" id="auth-nav"></div></div></header>
+  <main id="main" class="shell page-main">
+    <p class="status">Opening Game Studio… <a class="text-link" href="./create.html#studio">Continue to Game Studio <span aria-hidden="true">→</span></a></p>
   </main>
-  <footer class="site-footer"><div class="shell footer-inner"><div><a class="footer-brand" href="./">✦ &nbsp; COPPER CLOUD</a><p>A little world for playing and making.</p></div><nav aria-label="Footer navigation"><a href="./games.html">Games</a><a href="./create.html">Create</a><a href="./game-studio.html">Game Studio</a><a href="./my-games.html">My Games</a><a href="./about.html">About</a></nav><p class="footer-signoff">MADE FOR CURIOUS MINDS <span>✳</span></p></div></footer>
+  <footer class="site-footer"><div class="shell footer-inner"><div><a class="footer-brand" href="./">✦ &nbsp; COPPER CLOUD</a><p>A little world for playing and making.</p></div><nav aria-label="Footer navigation"><a href="./games.html">Games</a><a href="./create.html">Create</a><a href="./about.html">About</a></nav><p class="footer-signoff">MADE FOR CURIOUS MINDS <span>✳</span></p></div></footer>
 </body>
 </html>

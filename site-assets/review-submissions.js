@@ -255,18 +255,25 @@ async function getSignedCoverUrl(path) {
   return coverUrlCache.get(path);
 }
 
-function attachCoverImage(img, submission, ownGeneration) {
+function thumbBgUrl(src) {
+  return src ? `url("${String(src).replace(/["\\]/g, "\\$&")}")` : "";
+}
+
+function attachCoverImage(img, submission, ownGeneration, bg = null) {
   img.src = DEFAULT_COVER;
   img.alt = "";
+  if (bg) bg.style.backgroundImage = thumbBgUrl(DEFAULT_COVER);
   img.addEventListener("error", () => {
     img.src = DEFAULT_COVER;
     img.alt = "";
+    if (bg) bg.style.backgroundImage = thumbBgUrl(DEFAULT_COVER);
   });
   if (!submission.cover_image_path) return;
   void getSignedCoverUrl(submission.cover_image_path).then((url) => {
     if (ownGeneration !== generation || !url || !img.isConnected) return;
     img.src = url;
     img.alt = `Cover image submitted for ${submission.title}`;
+    if (bg) bg.style.backgroundImage = thumbBgUrl(url);
   });
 }
 
@@ -609,10 +616,16 @@ function renderSubmissionDetail(submission, ownGeneration) {
 
   const body = document.createElement("div");
   body.className = "review-card-body";
+  const coverFrame = document.createElement("div");
+  coverFrame.className = "game-thumb review-cover-frame";
   const cover = document.createElement("img");
   cover.className = "review-cover";
-  attachCoverImage(cover, submission, ownGeneration);
-  body.append(cover);
+  const coverBg = document.createElement("span");
+  coverBg.className = "game-thumb-bg";
+  coverBg.setAttribute("aria-hidden", "true");
+  attachCoverImage(cover, submission, ownGeneration, coverBg);
+  coverFrame.append(cover, coverBg);
+  body.append(coverFrame);
   addDetail(body, "Description", submission.description);
   addDetail(body, "Controls", submission.controls);
   addDetail(body, "Last updated", dateLabel(submission.updated_at));
@@ -683,11 +696,14 @@ function renderSubmissionCard(submission, ownGeneration) {
   trigger.setAttribute("aria-label", `Review ${submission.title}`);
 
   const coverWrap = document.createElement("div");
-  coverWrap.className = "review-card-cover";
+  coverWrap.className = "review-card-cover game-thumb";
   const cover = document.createElement("img");
   cover.loading = "lazy";
-  attachCoverImage(cover, submission, ownGeneration);
-  coverWrap.append(cover);
+  const coverBg = document.createElement("span");
+  coverBg.className = "game-thumb-bg";
+  coverBg.setAttribute("aria-hidden", "true");
+  attachCoverImage(cover, submission, ownGeneration, coverBg);
+  coverWrap.append(cover, coverBg);
 
   const cardContent = document.createElement("div");
   cardContent.className = "review-card-content";

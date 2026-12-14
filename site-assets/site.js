@@ -27,26 +27,42 @@ function element(tag, className, text) {
   return node;
 }
 
+function thumbBgUrl(src) {
+  return src ? `url("${String(src).replace(/["\\]/g, "\\$&")}")` : "";
+}
+
 function createGameCard(game) {
   const card = element("article", "game-card");
-  const coverLink = element("a", "cover-link");
+  const coverLink = element("a", "cover-link game-thumb");
   coverLink.href = game.page_url;
   coverLink.setAttribute("aria-label", `View ${game.title}`);
+  const initialThumb = game.thumbnail || "./site-assets/game-placeholder.svg";
   const cover = element("img", "game-cover");
-  cover.src = game.thumbnail || "./site-assets/game-placeholder.svg";
+  const coverBg = element("span", "game-thumb-bg");
+  coverBg.setAttribute("aria-hidden", "true");
+  cover.src = initialThumb;
+  coverBg.style.backgroundImage = thumbBgUrl(initialThumb);
   cover.alt = game.thumbnail_alt || "";
   cover.loading = "lazy";
   cover.addEventListener("error", () => {
     cover.src = "./site-assets/game-placeholder.svg";
     cover.alt = "";
+    coverBg.style.backgroundImage = thumbBgUrl(cover.src);
   }, { once: true });
-  coverLink.append(cover);
+  coverLink.append(cover, coverBg);
 
   const info = element("div", "game-info");
   const meta = element("div", "game-meta");
   meta.append(element("span", "", game.category));
   if (game.featured) meta.append(element("span", "", "Featured ✦"));
-  const title = element("h3", "game-title", game.title);
+  const title = element("h3", "game-title");
+  if (document.body.dataset.page === "games") {
+    const titleLink = element("a", "game-title-link", game.title);
+    titleLink.href = game.page_url;
+    title.append(titleLink);
+  } else {
+    title.textContent = game.title;
+  }
   const description = element("p", "game-description", game.description);
   const creator = typeof game.creator === "string" ? game.creator.trim() : "";
   const link = element("a", "text-link", "Play game ");
@@ -80,13 +96,17 @@ function renderCards(grid, games, status, emptyMessage) {
 function initHome(games) {
   const featured = games.filter((game) => game.featured);
   renderCards(document.querySelector("#featured-grid"), featured, document.querySelector("#featured-status"), "Featured games are coming soon. Explore the library in the meantime.");
-  const otherGames = games.filter((game) => !game.featured);
-  renderCards(document.querySelector("#discover-grid"), (otherGames.length ? otherGames : games).slice(0, 3), document.querySelector("#discover-status"), "Games are coming soon. Check back for new adventures.");
+  const hasExplicitExplore = games.some((game) => typeof game.explore === "boolean");
+  const exploreGames = hasExplicitExplore
+    ? games.filter((game) => game.explore)
+    : games.filter((game) => !game.featured).slice(0, 8);
+  renderCards(document.querySelector("#discover-grid"), exploreGames.length ? exploreGames : games.slice(0, 8), document.querySelector("#discover-status"), "Games are coming soon. Check back for new adventures.");
 }
 
 function initLibrary(games) {
   const search = document.querySelector("#game-search");
   const category = document.querySelector("#game-category");
+  const categoryTabs = document.querySelector("#category-tabs");
   const grid = document.querySelector("#library-grid");
   const message = document.querySelector("#library-message");
   const count = document.querySelector("#library-count");
@@ -96,7 +116,35 @@ function initLibrary(games) {
     option.value = name;
     category.append(option);
   });
+
+  const tabButtons = [];
+  if (categoryTabs) {
+    const entries = [{ value: "", label: "All" }, ...categories.map((name) => ({ value: name, label: name }))];
+    categoryTabs.replaceChildren(...entries.map(({ value, label }) => {
+      const tab = element("button", "category-tab", label);
+      tab.type = "button";
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-selected", String(category.value === value));
+      tab.classList.toggle("is-active", category.value === value);
+      tab.addEventListener("click", () => {
+        category.value = value;
+        update();
+      });
+      tabButtons.push({ tab, value });
+      return tab;
+    }));
+  }
+
+  function syncCategoryTabs() {
+    for (const { tab, value } of tabButtons) {
+      const active = category.value === value;
+      tab.classList.toggle("is-active", active);
+      tab.setAttribute("aria-selected", String(active));
+    }
+  }
+
   function update() {
+    syncCategoryTabs();
     const query = search.value.trim().toLocaleLowerCase();
     const matches = games.filter((game) => {
       const searchable = [game.title, game.description, game.category, game.creator].join(" ").toLocaleLowerCase();
@@ -157,13 +205,91 @@ function initPlay(games) {
       }
     });
   }
-  const recommendations = games.filter((entry) => entry.id !== game.id).slice(0, 3);
+  const recommendations = games.filter((entry) => entry.id !== game.id).slice(0, 4);
   renderCards(document.querySelector("#recommendations"), recommendations, document.querySelector("#recommendations-status"), "More games are on their way. Explore the library for the latest additions.");
   status.hidden = true;
   document.querySelector("#play-content").hidden = false;
 }
 
+function initCreate() {
+  const guideTab = document.querySelector("#tab-guide");
+  const studioTab = document.querySelector("#tab-studio");
+  const guidePanel = document.querySelector("#panel-guide");
+  const studioPanel = document.querySelector("#panel-studio");
+  if (!guideTab || !studioTab || !guidePanel || !studioPanel) return;
+
+  const tabs = [
+    { key: "guide", tab: guideTab, panel: guidePanel },
+    { key: "studio", tab: studioTab, panel: studioPanel },
+  ];
+
+  function selectTab(key, { updateHistory = true, focusTab = false } = {}) {
+    const activeKey = key === "studio" ? "studio" : "guide";
+    for (const item of tabs) {
+      const selected = item.key === activeKey;
+      item.tab.classList.toggle("is-active", selected);
+      item.tab.setAttribute("aria-selected", String(selected));
+      item.tab.tabIndex = selected ? 0 : -1;
+      item.panel.hidden = !selected;
+    }
+    if (updateHistory && typeof history?.replaceState === "function") {
+      const nextUrl = new URL(window.location.href);
+      nextUrl.hash = activeKey === "studio" ? "#studio" : "";
+      history.replaceState(null, "", `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
+    }
+    if (focusTab) {
+      const target = tabs.find((item) => item.key === activeKey)?.tab;
+      target?.focus();
+    }
+  }
+
+  function initialKey() {
+    const params = new URLSearchParams(window.location.search);
+    if (window.location.hash === "#studio" || params.has("project") || params.has("edit") || params.has("new")) {
+      return "studio";
+    }
+    return "guide";
+  }
+
+  for (let i = 0; i < tabs.length; i += 1) {
+    const item = tabs[i];
+    item.tab.addEventListener("click", () => selectTab(item.key));
+    item.tab.addEventListener("keydown", (event) => {
+      let nextIndex = -1;
+      if (event.key === "ArrowRight") nextIndex = (i + 1) % tabs.length;
+      else if (event.key === "ArrowLeft") nextIndex = (i - 1 + tabs.length) % tabs.length;
+      else if (event.key === "Home") nextIndex = 0;
+      else if (event.key === "End") nextIndex = tabs.length - 1;
+      if (nextIndex !== -1) {
+        event.preventDefault();
+        selectTab(tabs[nextIndex].key, { focusTab: true });
+      }
+    });
+  }
+
+  const openFromGuide = document.querySelector("#open-studio-from-guide");
+  if (openFromGuide) {
+    openFromGuide.addEventListener("click", () => {
+      selectTab("studio", { focusTab: true });
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+      const target = document.querySelector(".create-eyebrow-row");
+      if (target && typeof target.scrollIntoView === "function") {
+        target.scrollIntoView({ behavior: reduced ? "instant" : "smooth", block: "start" });
+      } else {
+        window.scrollTo?.({ top: 0, behavior: reduced ? "instant" : "smooth" });
+      }
+    });
+  }
+
+  window.addEventListener?.("hashchange", () => {
+    selectTab(window.location.hash === "#studio" ? "studio" : "guide", { updateHistory: false });
+  });
+
+  selectTab(initialKey(), { updateHistory: false });
+}
+
 const page = document.body.dataset.page;
+if (page === "create") initCreate();
 if (["home", "games", "play"].includes(page)) {
   loadGames().then((games) => {
     if (page === "home") initHome(games);

@@ -17,7 +17,8 @@
     "thumbnail": "./games/site_games/dino-runner/dino-runner.svg",
     "thumbnail_alt": "A dinosaur jumping over cacti on a desert track.",
     "url": "./games/live_games/dino-runner/",
-    "page_url": "./play.html?game=dino-runner"
+    "page_url": "./play.html?game=dino-runner",
+    "explore": false
   },
   {
     "id": "battle-royale",
@@ -40,7 +41,8 @@
     "thumbnail": "./games/site_games/battle-royale/thumbnail.svg",
     "thumbnail_alt": "A top-down arena with fighters inside a shrinking purple storm.",
     "url": "./games/live_games/battle-royale/",
-    "page_url": "./play.html?game=battle-royale"
+    "page_url": "./play.html?game=battle-royale",
+    "explore": false
   },
   {
     "id": "iron-vanguard",
@@ -61,7 +63,8 @@
     "thumbnail": "./games/site_games/iron-vanguard/thumbnail.svg",
     "thumbnail_alt": "Iron Vanguard action game.",
     "url": "./games/live_games/iron-vanguard/",
-    "page_url": "./play.html?game=iron-vanguard"
+    "page_url": "./play.html?game=iron-vanguard",
+    "explore": false
   },
   {
     "id": "iron-vanguard-simple",
@@ -81,7 +84,8 @@
     "thumbnail": "./games/site_games/iron-vanguard-simple/thumbnail.svg",
     "thumbnail_alt": "Iron Vanguard Simple action game.",
     "url": "./games/live_games/iron-vanguard-simple/",
-    "page_url": "./play.html?game=iron-vanguard-simple"
+    "page_url": "./play.html?game=iron-vanguard-simple",
+    "explore": false
   },
   {
     "id": "iron-vanguard-halloween",
@@ -103,7 +107,8 @@
     "thumbnail": "./games/site_games/iron-vanguard-halloween/thumbnail.svg",
     "thumbnail_alt": "Halloween-themed Iron Vanguard game.",
     "url": "./games/live_games/iron-vanguard-halloween/",
-    "page_url": "./play.html?game=iron-vanguard-halloween"
+    "page_url": "./play.html?game=iron-vanguard-halloween",
+    "explore": true
   },
   {
     "id": "iron-vanguard-christmas",
@@ -125,7 +130,8 @@
     "thumbnail": "./games/site_games/iron-vanguard-christmas/thumbnail.svg",
     "thumbnail_alt": "Christmas-themed Iron Vanguard game.",
     "url": "./games/live_games/iron-vanguard-christmas/",
-    "page_url": "./play.html?game=iron-vanguard-christmas"
+    "page_url": "./play.html?game=iron-vanguard-christmas",
+    "explore": false
   },
   {
     "id": "rotor-rumble",
@@ -146,7 +152,8 @@
     "thumbnail": "./games/site_games/rotor-rumble/thumbnail.svg",
     "thumbnail_alt": "Rotor Rumble helicopter arena game.",
     "url": "./games/live_games/rotor-rumble/",
-    "page_url": "./play.html?game=rotor-rumble"
+    "page_url": "./play.html?game=rotor-rumble",
+    "explore": true
   },
   {
     "id": "block-crawler",
@@ -167,7 +174,8 @@
     "thumbnail": "./games/site_games/block-crawler/thumbnail.svg",
     "thumbnail_alt": "Block Crawler dungeon adventure game.",
     "url": "./games/live_games/block-crawler/",
-    "page_url": "./play.html?game=block-crawler"
+    "page_url": "./play.html?game=block-crawler",
+    "explore": true
   },
   {
     "id": "chess",
@@ -187,7 +195,8 @@
     "thumbnail": "./games/site_games/chess/thumbnail.svg",
     "thumbnail_alt": "Chess board game.",
     "url": "./games/live_games/chess/",
-    "page_url": "./play.html?game=chess"
+    "page_url": "./play.html?game=chess",
+    "explore": true
   },
   {
     "id": "cookie-bakery-tycoon",
@@ -207,7 +216,8 @@
     "thumbnail": "./games/site_games/cookie-bakery-tycoon/thumbnail.svg",
     "thumbnail_alt": "Cookie Bakery Tycoon idle game.",
     "url": "./games/live_games/cookie-bakery-tycoon/",
-    "page_url": "./play.html?game=cookie-bakery-tycoon"
+    "page_url": "./play.html?game=cookie-bakery-tycoon",
+    "explore": true
   },
   {
     "id": "space-bar-smash",
@@ -227,7 +237,8 @@
     "thumbnail": "./games/site_games/space-bar-smash/thumbnail.svg",
     "thumbnail_alt": "Space Bar Smash party game.",
     "url": "./games/live_games/space-bar-smash/",
-    "page_url": "./play.html?game=space-bar-smash"
+    "page_url": "./play.html?game=space-bar-smash",
+    "explore": true
   },
   {
     "id": "pong",
@@ -250,7 +261,8 @@
     "thumbnail": "./games/site_games/pong/thumbnail.svg",
     "thumbnail_alt": "Two white paddles on either side of a dashed center line bouncing a ball.",
     "url": "./games/live_games/pong/",
-    "page_url": "./play.html?game=pong"
+    "page_url": "./play.html?game=pong",
+    "explore": true
   },
   {
     "id": "dvd-bounce",
@@ -270,6 +282,7 @@
     "thumbnail": "./games/site_games/dvd-bounce/thumbnail.svg",
     "thumbnail_alt": "DVD Bounce screensaver game.",
     "url": "./games/live_games/dvd-bounce/",
-    "page_url": "./play.html?game=dvd-bounce"
+    "page_url": "./play.html?game=dvd-bounce",
+    "explore": true
   }
 ]

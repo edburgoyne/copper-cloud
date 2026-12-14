@@ -1,7 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200" width="600" height="400" role="img" aria-labelledby="t">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" role="img" aria-labelledby="t">
   <title id="t">Pong - game thumbnail</title>
-  <clipPath id="round"><rect width="300" height="200" rx="16"/></clipPath>
-  <g clip-path="url(#round)">
+  <clipPath id="bounds"><rect width="1280" height="720"/></clipPath>
+  <g clip-path="url(#bounds)">
+    <g transform="scale(4.266667)">
 
 <rect width="300" height="200" fill="#000"/>
 <line x1="150" y1="8" x2="150" y2="162" stroke="#5a5a64" stroke-width="4" stroke-dasharray="10 10"/>
@@ -9,7 +10,8 @@
 <rect x="22" y="70" width="9" height="50" fill="#fff"/><rect x="269" y="96" width="9" height="50" fill="#fff"/>
 <g fill="#fff"><circle cx="186" cy="104" r="8"/><circle cx="170" cy="98" r="6" opacity="0.5"/><circle cx="156" cy="93" r="5" opacity="0.3"/><circle cx="143" cy="88" r="4" opacity="0.15"/></g>
 
-    <rect y="162" width="300" height="38" fill="#000000" opacity="0.92"/>
-    <text x="150" y="189" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="bold" text-anchor="middle" fill="#ffffff">Pong</text>
+    </g>
+    <rect y="588" width="1280" height="132" fill="#000000" opacity="0.93"/>
+    <text x="640" y="672" font-family="Arial, Helvetica, sans-serif" font-size="68" font-weight="bold" text-anchor="middle" fill="#ffffff">Pong</text>
   </g>
 </svg>

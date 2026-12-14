@@ -2,19 +2,192 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#17191b">
-  <meta name="description" content="Learn how to plan, build, and test a Python game for Copper Cloud."><title>Create — Copper Cloud</title>
-  <link rel="icon" type="image/svg+xml" href="./site-assets/favicon.svg"><link rel="stylesheet" href="./site-assets/styles.css"><script src="./site-assets/site.js" defer></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script type="module" src="./site-assets/auth-ui.js"></script></head>
-<body data-page="create">
+  <meta name="description" content="Learn how to plan, build, and test Python games in the Copper Cloud workshop and Game Studio."><title>Create — Copper Cloud</title>
+  <link rel="icon" type="image/svg+xml" href="./site-assets/favicon.svg"><link rel="stylesheet" href="./site-assets/styles.css?v=20261213"><script src="./site-assets/site.js?v=20261213" defer></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script type="module" src="./site-assets/auth-ui.js?v=20261213"></script><script type="module" src="./site-assets/guide-lessons.js?v=20261213"></script><script type="module" src="./site-assets/studio-projects.js?v=20261212b"></script><script src="./site-assets/game-studio-runtime/studio.js" defer></script>
+</head>
+<body data-page="create" data-studio-mode="editor" data-sample-source="./site-assets/game-studio-sample.py" data-sandbox-url="./site-assets/game-studio-runtime/sandbox.html">
   <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header"><div class="shell header-inner"><a class="brand" href="./" aria-label="Copper Cloud home"><img src="./site-assets/logo.svg" alt="" width="42" height="42"><span>COPPER<span class="brand-light"> CLOUD</span><small>THE COMMUNITY ARCADE</small></span></a><button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu <span aria-hidden="true">☰</span></button><nav class="site-nav" id="site-nav" aria-label="Main navigation"><a href="./games.html">Games</a><a href="./create.html" aria-current="page">Create</a><a href="./game-studio.html">Game Studio (WIP)</a><a href="./about.html">About</a></nav><div class="auth-nav" id="auth-nav"></div></div></header>
-  <main id="main" class="shell page-main">
-    <div class="page-heading page-heading-wide"><p class="eyebrow"><span class="eyebrow-line"></span> THE WORKSHOP / 02</p><h1>Make something<br><em>worth playing.</em></h1><p>Every great game starts with a small idea. You don't have to know everything to begin.</p><a class="button button-primary" href="./GAME_CREATION_GUIDE.md" download>Download the game guide <span aria-hidden="true">↓</span></a></div>
-    <section class="section section-divider" aria-labelledby="tools-title"><div class="section-heading"><div><p class="eyebrow">YOUR CREATIVE TOOLKIT</p><h2 id="tools-title">A little code, a lot of imagination<span class="heading-dot">.</span></h2></div></div><div class="info-grid"><article class="info-card"><span class="card-number">01 / THE LANGUAGE</span><h3>Meet Python &amp; Pygame</h3><p>Python is a programming language that's friendly to beginners. Pygame gives you tools for drawing, sound, and handling the keys players press.</p></article><article class="info-card"><span class="card-number">02 / YOUR ASSISTANT</span><h3>Build alongside AI</h3><p>An AI coding assistant can explain an error, suggest ideas, or help you try a new feature. Ask questions, read the code, and make the decisions yourself.</p></article></div></section>
-    <section class="section section-divider" aria-labelledby="steps-title"><div class="section-heading"><div><p class="eyebrow">FROM IDEA TO ADVENTURE</p><h2 id="steps-title">Start small. Keep building<span class="heading-dot">.</span></h2></div></div><div class="steps"><article><span>01</span><div><h3>Imagine it</h3><p>Choose one goal, one challenge, and a few simple controls. Sketch what the player sees and does.</p></div></article><article><span>02</span><div><h3>Build it</h3><p>Use Python and Pygame to make a tiny playable version. Add one feature at a time and learn how it works.</p></div></article><article><span>03</span><div><h3>Test &amp; improve</h3><p>Play it yourself, invite feedback, and fix anything confusing or broken. Test your browser build, too.</p></div></article></div></section>
-    <section class="section section-divider two-column" aria-labelledby="browser-title"><div><p class="eyebrow">READY FOR THE WEB</p><h2 id="browser-title">A game that travels<span class="heading-dot">.</span></h2></div><div class="prose"><p>Copper Cloud uses Pygbag to run Pygame in a browser. Your game needs a <code>main.py</code> entry point, an asynchronous loop that yields every frame, and browser-compatible assets and dependencies.</p><p>Keep files your game needs in its <code>assets/</code> folder, use relative paths, and test the compiled game in a browser. The guide walks through the actual project structure and checks.</p><a class="text-link" href="./GAME_CREATION_GUIDE.md" download>Download Markdown instructions <span aria-hidden="true">↓</span></a></div></section>
-    <section class="callout"><div><p class="eyebrow">COMING LATER</p><h2>Have a game to share?</h2><p>Submissions aren't open yet. In the future, creators will be able to share a game for review before it joins the arcade. For now, keep experimenting and save your project.</p></div><span aria-hidden="true">✳</span></section>
+  <header class="site-header"><div class="shell header-inner"><a class="brand" href="./" aria-label="Copper Cloud home"><img src="./site-assets/logo.svg" alt="" width="36" height="36"><span>COPPER<span class="brand-light"> CLOUD</span><small>THE COMMUNITY ARCADE</small></span></a><button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu <span aria-hidden="true">☰</span></button><nav class="site-nav" id="site-nav" aria-label="Main navigation"><a href="./games.html">Games</a><a href="./create.html" aria-current="page">Create</a><a href="./about.html">About</a></nav><div class="auth-nav" id="auth-nav"></div></div></header>
+  <main id="main" class="shell page-main create-page">
+    <div class="create-hero">
+      <div class="create-eyebrow-row">
+        <p class="eyebrow"><span class="eyebrow-line"></span> THE WORKSHOP</p>
+        <div class="workshop-tabs" role="tablist" aria-label="Create workspace view">
+          <button id="tab-guide" class="workshop-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="panel-guide" tabindex="0">Guide</button>
+          <button id="tab-studio" class="workshop-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-studio" tabindex="-1">Game Studio</button>
+        </div>
+      </div>
+      <h1>Make something worth playing.</h1>
+    </div>
+
+    <div id="panel-guide" class="create-panel" role="tabpanel" aria-labelledby="tab-guide">
+      <div class="create-intro">
+        <p class="guide-subtitle">Every great game starts with a small idea. You don't have to know everything to begin.</p>
+      </div>
+
+      <section class="guide-section" aria-labelledby="pipeline-heading">
+        <div class="guide-heading-row">
+          <div class="guide-heading-left">
+            <p id="pipeline-heading" class="eyebrow">HOW IT FITS TOGETHER</p>
+            <span class="guide-tagline">From your keyboard to the browser.</span>
+          </div>
+        </div>
+        <p class="pipeline-intro">Python is a programming language that reads almost like English. A game is just a list of instructions, repeated about 60 times a second.</p>
+        <div class="pipeline-strip">
+          <article class="pipeline-card"><strong>Python</strong><p>The language you write your game in</p></article>
+          <span class="pipeline-arrow pipeline-arrow-right" aria-hidden="true">→</span>
+          <span class="pipeline-arrow pipeline-arrow-down" aria-hidden="true">↓</span>
+          <article class="pipeline-card"><strong>Pygame</strong><p>Draws shapes, plays sound, reads keys</p></article>
+          <span class="pipeline-arrow pipeline-arrow-right" aria-hidden="true">→</span>
+          <span class="pipeline-arrow pipeline-arrow-down" aria-hidden="true">↓</span>
+          <article class="pipeline-card"><strong>Pygbag</strong><p>Packs your game to run on the web</p></article>
+          <span class="pipeline-arrow pipeline-arrow-right" aria-hidden="true">→</span>
+          <span class="pipeline-arrow pipeline-arrow-down" aria-hidden="true">↓</span>
+          <article class="pipeline-card pipeline-card-browser"><strong>Browser</strong><p>Anyone can play it, nothing to install</p></article>
+        </div>
+        <p class="pipeline-caption">Python is the language, Pygame is the toolbox, Pygbag is the shipping box.</p>
+        <div class="checklist-card">
+          <div class="checklist-bar">
+            <button id="checklist-toggle" class="checklist-toggle" type="button" aria-expanded="false" aria-controls="checklist-panel"><span class="checklist-chevron" aria-hidden="true">▸</span> Copy-paste checklist for putting your game on the web</button>
+            <button id="checklist-copy" class="copy-btn" type="button">Copy</button>
+          </div>
+          <div id="checklist-panel" class="checklist-panel" hidden>
+            <pre id="checklist-pre" class="checklist-pre"></pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="guide-section" aria-labelledby="basics-heading">
+        <div class="guide-heading-row">
+          <div class="guide-heading-left">
+            <p id="basics-heading" class="eyebrow">LEARN THE BASICS</p>
+            <span class="guide-tagline">Four ideas that power every game.</span>
+          </div>
+          <div id="lesson-tabs" class="workshop-tabs" role="tablist" aria-label="Python basics lessons"></div>
+        </div>
+        <div id="lesson-panel" class="lesson-card" role="tabpanel" aria-labelledby="basics-heading"></div>
+      </section>
+
+      <section class="guide-section" aria-labelledby="ai-heading">
+        <div class="guide-heading-row">
+          <div class="guide-heading-left">
+            <p id="ai-heading" class="eyebrow">ASK AN AI FOR HELP</p>
+            <span class="guide-tagline">Build alongside AI.</span>
+          </div>
+          <div id="ai-tabs" class="workshop-tabs" role="tablist" aria-label="AI prompt categories"></div>
+        </div>
+        <div class="ai-tips">
+          <article class="ai-tip"><h3>Say what you are making.</h3><p>Start with the goal, like a game where a player dodges falling rocks.</p></article>
+          <article class="ai-tip"><h3>Share your code and the exact error.</h3><p>Paste the code, and copy the full error message.</p></article>
+          <article class="ai-tip"><h3>Ask for one small change at a time.</h3><p>Small steps are easier to test and understand.</p></article>
+          <article class="ai-tip"><h3>Ask it to explain.</h3><p>Add: explain what you changed, so you learn.</p></article>
+        </div>
+        <div id="ai-prompts-panel" class="ai-prompts-grid" role="tabpanel" aria-labelledby="ai-heading"></div>
+      </section>
+
+      <div class="guide-cta-row">
+        <section class="guide-cta-card" aria-labelledby="cta-studio-title">
+          <div>
+            <h2 id="cta-studio-title">Ready to try it?</h2>
+            <p>Game Studio runs in your browser. Nothing to install.</p>
+          </div>
+          <button id="open-studio-from-guide" class="button button-primary" type="button">Open Game Studio <span aria-hidden="true">→</span></button>
+        </section>
+        <a class="guide-cta-card guide-cta-setup" href="./local-setup.html">
+          <div>
+            <h2>Want to build on your own computer?</h2>
+            <p>Optional. A separate page walks through VS Code and Pygame step by step.</p>
+          </div>
+          <span class="guide-cta-link">Open the setup guide <span aria-hidden="true">→</span></span>
+        </a>
+      </div>
+    </div>
+
+    <div id="panel-studio" class="create-panel" role="tabpanel" aria-labelledby="tab-studio" hidden>
+      <div class="create-intro">
+        <p class="create-subtitle">Write a Python game, try it in the isolated preview, and save it to My Games when you're ready. The Python runtime starts when you press Run.</p>
+        <a class="text-link" href="./my-games.html">View My Games <span aria-hidden="true">→</span></a>
+      </div>
+
+      <section class="section studio-demo" aria-labelledby="sample-title">
+        <div class="section-heading"><div><p class="eyebrow">PYTHON / PYGAME</p><h2 id="sample-title"><span id="project-title">New game</span><span class="heading-dot">.</span></h2><p class="section-intro">Changes stay in the editor until you choose Save game. Unsaved drafts are recovered in this browser when possible.</p></div><div class="studio-heading-actions"><button id="export-source" class="button button-secondary button-small" type="button">Export .py</button><label class="button button-secondary button-small project-photo-label" for="import-file">Import .py</label><input id="import-file" class="sr-only" type="file" accept=".py,text/x-python" aria-label="Import Python source file"><button id="load-project-trigger" class="button button-secondary button-small studio-load-btn" type="button">Load game</button></div></div>
+        <div class="studio-workspace">
+          <section class="studio-panel" aria-labelledby="source-heading">
+            <div class="studio-panel-heading"><div><p class="eyebrow">PYTHON / EDITOR</p><h3 id="source-heading">Game source</h3></div></div>
+            <label class="sr-only" for="code">Python game source code</label>
+            <textarea id="code" class="studio-code" wrap="off" spellcheck="false" aria-describedby="source-status">Loading editor…</textarea>
+            <div class="studio-source-actions">
+              <div class="studio-source-bar">
+                <div class="studio-source-primary"><button id="save-project" class="button button-primary button-small" type="button" disabled>Save game</button><span id="save-state" class="studio-inline-status" role="status">Loading editor…</span><button id="restore-draft" class="button button-secondary button-small" type="button" hidden>Restore unsaved draft</button></div>
+                <button id="copy-source" class="button button-secondary button-small" type="button">Copy source</button>
+              </div>
+              <p id="source-status" class="studio-inline-status" role="status"></p><p id="project-notice" class="studio-inline-status" role="status"></p>
+            </div>
+          </section>
+
+          <section class="studio-panel" aria-labelledby="preview-heading">
+            <div class="studio-panel-heading"><div><p class="eyebrow">GAME PREVIEW</p><h3 id="preview-heading">Your game</h3></div><span class="read-only-tag">ISOLATED PREVIEW</span></div>
+            <div class="studio-preview"><img src="./site-assets/game-studio-preview.svg" alt="" aria-hidden="true" width="800" height="400"><canvas id="preview" width="800" height="400" tabindex="0" aria-label="Python game preview. Click here to focus keyboard controls."></canvas></div>
+            <div class="studio-actions" aria-label="Demo controls">
+              <button id="run" class="button button-primary" type="button" disabled>Run</button>
+              <button id="stop" class="button button-secondary button-small" type="button" disabled>Stop</button>
+              <button id="restart" class="button button-secondary button-small" type="button" disabled>Restart</button>
+            </div>
+            <p id="status" class="studio-run-status" role="status" data-phase="loading">Loading the editor…</p>
+            <div class="studio-controls"><h4>Preview controls</h4><p>Keyboard and mouse events go to the preview while it is focused. Controls depend on your Python game. A fresh worker is created for each Run or Restart.</p></div>
+          </section>
+        </div>
+
+        <div class="studio-output-grid">
+          <section class="studio-output-panel" aria-labelledby="console-heading"><div class="studio-panel-heading"><div><p class="eyebrow">PROGRAM OUTPUT</p><h3 id="console-heading">Console</h3></div><button id="copy-console" class="button button-secondary button-small" type="button">Copy output</button></div><p id="copy-status" class="studio-inline-status" role="status"></p><pre id="console" aria-live="polite" aria-label="Python program output"></pre><span id="editor-status" class="sr-only" role="status"></span></section>
+          <section class="studio-error-panel" aria-labelledby="error-heading"><p class="eyebrow">PYTHON HELP</p><section id="python-error" class="error-panel" aria-live="polite" hidden><h3 id="error-heading">Python error</h3><p id="error-explanation"></p><p id="error-location"></p><pre id="error-traceback"></pre><button id="copy-error" class="button button-secondary button-small" type="button">Copy error details</button><p id="error-copy-status" class="studio-inline-status" role="status"></p></section><p id="diagnostic-summary" class="diagnostic-summary" role="status" hidden></p><details id="runtime-details" hidden><summary>Runtime diagnostics and technical details</summary><pre id="runtime-console" aria-label="Technical runtime details"></pre></details></section>
+        </div>
+      </section>
+      <dialog id="load-project-dialog" class="studio-load-dialog" aria-labelledby="load-dialog-title">
+        <div class="studio-load-inner">
+          <div class="studio-load-header">
+            <div>
+              <p class="eyebrow">YOUR CLOUD &amp; LOCAL PROJECTS</p>
+              <h3 id="load-dialog-title">Load a saved game</h3>
+            </div>
+            <button id="load-dialog-close" class="studio-load-close" type="button" aria-label="Close">×</button>
+          </div>
+          <label class="sr-only" for="load-project-filter">Filter saved games</label>
+          <input id="load-project-filter" class="studio-load-filter" type="search" placeholder="Filter saved games..." autocomplete="off">
+          <p id="load-project-status" class="studio-load-empty" role="status" hidden></p>
+          <ul id="load-project-list" class="studio-load-list" role="listbox" aria-label="Saved games"></ul>
+          <div class="studio-load-footer">
+            <button id="load-new-game" class="button button-secondary button-small" type="button">+ New game</button>
+            <div class="studio-load-actions">
+              <button id="load-dialog-cancel" class="button button-secondary button-small" type="button">Cancel</button>
+              <button id="load-dialog-confirm" class="button button-primary button-small" type="button" disabled>Open selected</button>
+            </div>
+          </div>
+        </div>
+      </dialog>
+    </div>
+    <script>
+      (function () {
+        var params = new URLSearchParams(location.search);
+        if (location.hash === "#studio" || params.has("project") || params.has("edit") || params.has("new")) {
+          var guideTab = document.getElementById("tab-guide");
+          var studioTab = document.getElementById("tab-studio");
+          var guidePanel = document.getElementById("panel-guide");
+          var studioPanel = document.getElementById("panel-studio");
+          if (guideTab && studioTab && guidePanel && studioPanel) {
+            guideTab.classList.remove("is-active");
+            guideTab.setAttribute("aria-selected", "false");
+            guideTab.tabIndex = -1;
+            studioTab.classList.add("is-active");
+            studioTab.setAttribute("aria-selected", "true");
+            studioTab.tabIndex = 0;
+            guidePanel.hidden = true;
+            studioPanel.hidden = false;
+          }
+        }
+      })();
+    </script>
   </main>
-  <footer class="site-footer"><div class="shell footer-inner"><div><a class="footer-brand" href="./">✦ &nbsp; COPPER CLOUD</a><p>A little world for playing and making.</p></div><nav aria-label="Footer navigation"><a href="./games.html">Games</a><a href="./create.html">Create</a><a href="./about.html">About</a></nav><p class="footer-signoff">MADE FOR CURIOUS MINDS <span>✳</span></p></div></footer>
+  <footer class="site-footer"><div class="shell footer-inner"><div><a class="footer-brand" href="./">✦ &nbsp; COPPER CLOUD</a><p>A little world for playing and making.</p></div><nav aria-label="Footer navigation"><a href="./games.html">Games</a><a href="./create.html">Create</a><a href="./my-games.html">My Games</a><a href="./about.html">About</a></nav><p class="footer-signoff">MADE FOR CURIOUS MINDS <span>✳</span></p></div></footer>
 </body>
 </html>

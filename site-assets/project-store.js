@@ -216,12 +216,112 @@ export async function renameProject(id, title, ownerId = "guest", expectedUpdate
   });
 }
 
+const COVER_TYPES = ["image/png", "image/jpeg", "image/webp"];
+const MAX_COVER_BYTES = 3 * 1024 * 1024;
+const COVER_WIDTH = 1280;
+const COVER_HEIGHT = 720;
+
+async function decodeImageSource(blob) {
+  if (typeof globalThis.createImageBitmap === "function") {
+    const bitmap = await createImageBitmap(blob);
+    return {
+      source: bitmap,
+      width: bitmap.width,
+      height: bitmap.height,
+      cleanup: () => bitmap.close?.(),
+    };
+  }
+  if (typeof Image === "undefined" || typeof URL?.createObjectURL !== "function") return null;
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    const image = await new Promise((resolve, reject) => {
+      const node = new Image();
+      node.onload = () => resolve(node);
+      node.onerror = () => reject(new Error("Could not decode cover image."));
+      node.src = objectUrl;
+    });
+    return {
+      source: image,
+      width: image.naturalWidth || image.width,
+      height: image.naturalHeight || image.height,
+      cleanup: () => URL.revokeObjectURL(objectUrl),
+    };
+  } catch (error) {
+    URL.revokeObjectURL(objectUrl);
+    throw error;
+  }
+}
+
+function canvasToBlob(canvas, type, quality) {
+  return new Promise((resolve) => {
+    canvas.toBlob((result) => resolve(result), type, quality);
+  });
+}
+
+export async function normalizeCoverImage(blob) {
+  if (!(blob instanceof Blob) || !COVER_TYPES.includes(blob.type)) return blob;
+  if (typeof document === "undefined" || typeof document.createElement !== "function") return blob;
+  let decoded;
+  try {
+    decoded = await decodeImageSource(blob);
+  } catch {
+    return blob;
+  }
+  if (!decoded || !decoded.width || !decoded.height) {
+    decoded?.cleanup?.();
+    return blob;
+  }
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = COVER_WIDTH;
+    canvas.height = COVER_HEIGHT;
+    const ctx = canvas.getContext?.("2d");
+    if (!ctx) return blob;
+
+    ctx.fillStyle = "#121215";
+    ctx.fillRect(0, 0, COVER_WIDTH, COVER_HEIGHT);
+
+    const { source, width: srcW, height: srcH } = decoded;
+    if (Math.abs(srcW / srcH - COVER_WIDTH / COVER_HEIGHT) > 0.01) {
+      const overscan = 28;
+      const coverScale = Math.max((COVER_WIDTH + overscan * 2) / srcW, (COVER_HEIGHT + overscan * 2) / srcH);
+      const bgW = srcW * coverScale;
+      const bgH = srcH * coverScale;
+      ctx.save();
+      if ("filter" in ctx) ctx.filter = "blur(24px) brightness(0.45)";
+      ctx.drawImage(source, (COVER_WIDTH - bgW) / 2, (COVER_HEIGHT - bgH) / 2, bgW, bgH);
+      ctx.restore();
+    }
+
+    const containScale = Math.min(COVER_WIDTH / srcW, COVER_HEIGHT / srcH);
+    const drawW = Math.round(srcW * containScale);
+    const drawH = Math.round(srcH * containScale);
+    ctx.drawImage(source, Math.round((COVER_WIDTH - drawW) / 2), Math.round((COVER_HEIGHT - drawH) / 2), drawW, drawH);
+
+    let normalized = await canvasToBlob(canvas, blob.type, 0.9);
+    if (normalized && normalized.size > MAX_COVER_BYTES && blob.type !== "image/jpeg") {
+      const compact = await canvasToBlob(canvas, "image/jpeg", 0.88);
+      if (compact && compact.size <= MAX_COVER_BYTES) normalized = compact;
+    }
+    return normalized && normalized.size <= MAX_COVER_BYTES ? normalized : blob;
+  } finally {
+    decoded.cleanup?.();
+  }
+}
+
 export async function updateProjectCard(id, ownerId, patch, expectedUpdatedAt = null) {
   if (Object.hasOwn(patch, "title")) patch = { ...patch, title: validateTitle(patch.title) };
   if (Object.hasOwn(patch, "cover")) {
-    const cover = patch.cover;
-    if (cover && (!(cover instanceof Blob) || !["image/png", "image/jpeg", "image/webp"].includes(cover.type) || cover.size > 3 * 1024 * 1024)) {
+    let cover = patch.cover;
+    if (cover && (!(cover instanceof Blob) || !COVER_TYPES.includes(cover.type) || cover.size > MAX_COVER_BYTES)) {
       throw new Error("Choose a PNG, JPEG, or WebP image no larger than 3 MiB.");
+    }
+    if (cover) {
+      cover = await normalizeCoverImage(cover);
+      if (!(cover instanceof Blob) || !COVER_TYPES.includes(cover.type) || cover.size > MAX_COVER_BYTES) {
+        throw new Error("Choose a PNG, JPEG, or WebP image no larger than 3 MiB.");
+      }
+      patch = { ...patch, cover };
     }
   }
   if (ownerId !== "guest") {

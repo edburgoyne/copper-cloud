@@ -18,19 +18,19 @@
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="site-header">
     <div class="shell header-inner">
-      <a class="brand" href="./" aria-label="Copper Cloud home"><img src="./site-assets/logo.svg" alt="" width="42" height="42"><span>COPPER<span class="brand-light"> CLOUD</span><small>THE COMMUNITY ARCADE</small></span></a>
+      <a class="brand" href="./" aria-label="Copper Cloud home"><img src="./site-assets/logo.svg" alt="" width="36" height="36"><span>COPPER<span class="brand-light"> CLOUD</span><small>THE COMMUNITY ARCADE</small></span></a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu <span aria-hidden="true">☰</span></button>
-      <nav class="site-nav" id="site-nav" aria-label="Main navigation"><a href="./games.html">Games</a><a href="./create.html">Create</a><a href="./game-studio.html">Game Studio</a><a href="./my-games.html" aria-current="page">My Games</a><a href="./about.html">About</a></nav>
+      <nav class="site-nav" id="site-nav" aria-label="Main navigation"><a href="./games.html">Games</a><a href="./create.html">Create</a><a href="./about.html">About</a></nav>
       <div class="auth-nav" id="auth-nav"></div>
     </div>
   </header>
   <main id="main" class="shell page-main">
-    <a class="back-link" href="./game-studio.html"><span aria-hidden="true">←</span> Back to Game Studio</a>
+    <a class="back-link" href="./create.html#studio"><span aria-hidden="true">←</span> Back to Game Studio</a>
     <div class="page-heading page-heading-wide">
       <p class="eyebrow"><span class="eyebrow-line"></span> THE WORKSHOP / YOUR PROJECTS</p>
       <h1>My Games<span class="heading-dot">.</span></h1>
       <p id="storage-scope">Save your games here and pick up where you left off in Game Studio.</p>
-      <a class="button button-primary" href="./game-studio.html?new=1">Create a new game <span aria-hidden="true">→</span></a>
+      <a class="button button-primary" href="./create.html?new=1#studio">Create a new game <span aria-hidden="true">→</span></a>
     </div>
     <section class="project-library" aria-labelledby="projects-title">
       <div class="section-heading"><div><p class="eyebrow">YOUR WORKSHOP</p><h2 id="projects-title">Saved Games<span class="heading-dot">.</span></h2><p id="project-count" class="section-intro" role="status">Loading your games…</p></div></div>
@@ -59,7 +59,10 @@
         <textarea id="submission-controls" name="controls" rows="3" maxlength="1000" required aria-describedby="submission-controls-help"></textarea>
         <p id="submission-controls-help" class="field-help">Explain the keys or mouse actions players use (up to 1,000 characters).</p>
         <p class="field-help">The cover image saved with this game will carry over to the submission.</p>
-        <img id="submission-cover-preview" class="submission-cover-preview" alt="Saved game cover image" hidden>
+        <div id="submission-cover-frame" class="game-thumb submission-cover-frame" hidden>
+          <img id="submission-cover-preview" class="submission-cover-preview" alt="Saved game cover image" hidden>
+          <span id="submission-cover-bg" class="game-thumb-bg" aria-hidden="true"></span>
+        </div>
         <button id="submission-send" class="button button-primary" type="submit">Submit for review</button>
         <p id="submission-message" class="submission-message" role="status" aria-live="polite"></p>
       </form>
@@ -70,6 +73,6 @@
       <div id="submissions-grid" class="project-grid" aria-live="polite"></div>
     </section>
   </main>
-  <footer class="site-footer"><div class="shell footer-inner"><div><a class="footer-brand" href="./">✦ &nbsp; COPPER CLOUD</a><p>A little world for playing and making.</p></div><nav aria-label="Footer navigation"><a href="./games.html">Games</a><a href="./create.html">Create</a><a href="./game-studio.html">Game Studio</a><a href="./my-games.html">My Games</a><a href="./about.html">About</a></nav><p class="footer-signoff">MADE FOR CURIOUS MINDS <span>✳</span></p></div></footer>
+  <footer class="site-footer"><div class="shell footer-inner"><div><a class="footer-brand" href="./">✦ &nbsp; COPPER CLOUD</a><p>A little world for playing and making.</p></div><nav aria-label="Footer navigation"><a href="./games.html">Games</a><a href="./create.html">Create</a><a href="./my-games.html">My Games</a><a href="./about.html">About</a></nav><p class="footer-signoff">MADE FOR CURIOUS MINDS <span>✳</span></p></div></footer>
 </body>
 </html>

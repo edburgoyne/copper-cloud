@@ -9,7 +9,9 @@ const projectSelect = document.querySelector("#submission-project");
 const titleInput = document.querySelector("#submission-title");
 const descriptionInput = document.querySelector("#submission-description");
 const controlsInput = document.querySelector("#submission-controls");
+const coverFrame = document.querySelector("#submission-cover-frame");
 const coverPreview = document.querySelector("#submission-cover-preview");
+const coverBg = document.querySelector("#submission-cover-bg");
 const sendButton = document.querySelector("#submission-send");
 const message = document.querySelector("#submission-message");
 const authNotice = document.querySelector("#submission-auth-notice");
@@ -85,11 +87,17 @@ async function flushDraft() {
   if (!await draftWrite) sourceNote.textContent = "This browser could not save your form draft. Keep this page open until you submit.";
 }
 
+function thumbBgUrl(src) {
+  return src ? `url("${String(src).replace(/["\\]/g, "\\$&")}")` : "";
+}
+
 function showCoverPreview(file, name = file?.name || "Selected cover image") {
   coverPreviewVersion += 1;
   if (coverPreviewUrl) URL.revokeObjectURL(coverPreviewUrl);
   if (!file) {
     coverPreviewUrl = null;
+    if (coverFrame) coverFrame.hidden = true;
+    if (coverBg) coverBg.style.backgroundImage = "";
     coverPreview.hidden = true;
     coverPreview.removeAttribute("src");
     return;
@@ -98,6 +106,8 @@ function showCoverPreview(file, name = file?.name || "Selected cover image") {
   coverPreview.src = coverPreviewUrl;
   coverPreview.alt = `Preview of ${name}`;
   coverPreview.hidden = false;
+  if (coverBg) coverBg.style.backgroundImage = thumbBgUrl(coverPreviewUrl);
+  if (coverFrame) coverFrame.hidden = false;
 }
 
 function loginUrl() {
@@ -332,12 +342,25 @@ function renderSubmission(submission, generation) {
     detailLine("Last updated", readableDate(submission.updated_at)),
   );
   if (submission.cover_image_path) {
+    const coverWrap = document.createElement("div");
+    coverWrap.className = "game-thumb submission-cover-frame";
     const cover = document.createElement("img");
     cover.className = "submission-cover";
     cover.alt = `Cover image for ${submission.title}`;
     cover.loading = "lazy";
-    content.prepend(cover);
-    void signedCoverUrl(supabase, submission.cover_image_path).then((url) => { if (url) cover.src = url; else cover.remove(); }).catch(() => cover.remove());
+    const bg = document.createElement("span");
+    bg.className = "game-thumb-bg";
+    bg.setAttribute("aria-hidden", "true");
+    coverWrap.append(cover, bg);
+    content.prepend(coverWrap);
+    void signedCoverUrl(supabase, submission.cover_image_path).then((url) => {
+      if (url) {
+        cover.src = url;
+        bg.style.backgroundImage = thumbBgUrl(url);
+      } else {
+        coverWrap.remove();
+      }
+    }).catch(() => coverWrap.remove());
   }
   const feedbackHeading = document.createElement("h4");
   feedbackHeading.textContent = "Reviewer feedback";
