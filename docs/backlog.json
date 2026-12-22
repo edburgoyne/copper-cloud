@@ -86,6 +86,24 @@
         "REV-002"
       ],
       "spec": "docs/stories/ADM-001.md"
+    },
+    {
+      "id": "GAME-004",
+      "title": "Upgrade Rotor Rumble solo play (modes, map, flares)",
+      "status": "backlog",
+      "priority": "medium",
+      "depends_on": [],
+      "spec": "docs/stories/GAME-004.md"
+    },
+    {
+      "id": "GAME-005",
+      "title": "Rotor Rumble multiplayer lobbies",
+      "status": "backlog",
+      "priority": "low",
+      "depends_on": [
+        "GAME-004"
+      ],
+      "spec": "docs/stories/GAME-005.md"
     }
   ]
 }
