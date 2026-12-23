@@ -142,15 +142,16 @@
   {
     "id": "rotor-rumble",
     "title": "Rotor Rumble",
-    "description": "A top-down helicopter arena shooter against bots: play Free-for-All, Team Battle or Capture the Flag, dodge missiles with flares, and level up to pick upgrades.",
+    "description": "A top-down helicopter arena shooter: play Free-for-All, Team Battle or Capture the Flag against bots or online with up to 3 friends. Dodge missiles with flares, race for mega crates, and level up to pick upgrades.",
     "category": "Action",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "creator": "DaGamerZ",
     "controls": [
       "Pick a mode with 1-3, LEFT / RIGHT or the mouse",
       "W A S D or arrows fly, mouse aim, hold click to shoot",
       "SHIFT: decoy flares, SPACE or right click: missile (once upgraded)",
       "1-7 spend upgrade points, ENTER start, respawn or rematch",
+      "Online: press O, then create a room or join with a 4-letter code",
       "ESC back to the title screen"
     ],
     "aspect_ratio": [
@@ -256,12 +257,13 @@
   {
     "id": "pong",
     "title": "Pong",
-    "description": "Classic arcade table tennis against the computer or a second player. First to 7 points wins.",
+    "description": "Classic arcade table tennis against the computer, a second player, or a friend online. First to 7 points wins.",
     "category": "Arcade",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "creator": "DaGamerZ",
     "controls": [
-      "1 / 2: select 1-player or 2-player mode on the menu",
+      "1 / 2 / 3: play the computer, two players on one keyboard, or a friend online",
+      "Online: one player creates a room and shares the 4-letter code. Use W / S or the arrow keys",
       "W / S: move left paddle",
       "Up / Down Arrows: move right paddle (2-player mode)",
       "Space: play again after game over",
