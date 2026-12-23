@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from assemble_site import SITE_FILES, assemble_site
 from check_site import check_site
-from engine_assets import _fetch, add_standard_modules, load_lock, use_local_engine
+from engine_assets import _fetch, add_helper_modules, load_lock, use_local_engine
 from fetch_published_games import fetch_published_games
 from manifest_utils import load_manifest, validate_games
 from prepare_games import prepare_games, uses_opengl
@@ -340,11 +340,18 @@ class EngineTests(unittest.TestCase):
             cached.write_text("real = True\n", encoding="utf-8")
             for name, code, added in (("a", "import wave as w\n", True), ("b", "import waves  # wave\n", False)):
                 (root / name).mkdir()
-                add_standard_modules(root, root / name, code)
+                add_helper_modules(root, root / name, code)
                 self.assertEqual((root / name / "wave.py").exists(), added)
+            shared = root / "games" / "shared" / "copper_net.py"
+            shared.parent.mkdir(parents=True)
+            shared.write_text("online = True\n", encoding="utf-8")
+            (root / "d").mkdir()
+            add_helper_modules(root, root / "d", "import copper_net\n")
+            self.assertEqual([path.name for path in (root / "d").iterdir()], ["copper_net.py"])
+            self.assertFalse((root / "b" / "copper_net.py").exists())
             (root / "c").mkdir()
             (root / "c" / "wave.py").write_text("own = True\n", encoding="utf-8")
-            add_standard_modules(root, root / "c", "from wave import own\n")
+            add_helper_modules(root, root / "c", "from wave import own\n")
             self.assertEqual((root / "c" / "wave.py").read_text(encoding="utf-8"), "own = True\n")
 
     def test_lock_is_safe_and_hash_mismatch_is_rejected(self):

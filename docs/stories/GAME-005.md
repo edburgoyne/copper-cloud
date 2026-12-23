@@ -3,9 +3,9 @@
 ## Goal and context
 Let friends play Rotor Rumble together by sharing a 4-letter lobby code. Copper Cloud serves only static files, so this needs a new service to pass messages between browsers.
 
-This introduces a new service. Per `AGENTS.md`, do not implement it until the owner approves the architecture and answers the decisions below.
+The relay and the shared Python helper are built in ENG-002 and reused here. Do not implement this story until ENG-002 works and the owner answers the remaining decisions below.
 
-## Proposed architecture (awaiting owner approval)
+## Architecture (approved by the owner on 2026-12-23, built in ENG-002)
 - One Cloudflare Worker with one Durable Object per lobby, deployed separately from the static site and reachable from both the Cloudflare and GitHub Pages sites over `wss://`.
 - The host's browser runs the match. The Durable Object manages lobby membership and forwards guest inputs to the host and host snapshots to guests. It does not run game logic.
 - Accepted trade-offs: the match ends if the host leaves, may stall if the host's tab is in the background, and the host could cheat.
@@ -13,11 +13,12 @@ This introduces a new service. Per `AGENTS.md`, do not implement it until the ow
 Alternatives considered: Supabase Realtime (the free limit of 100 messages per second is too tight for four players) and a Python game server (another host to run, and match code must be separated from drawing code).
 
 ## Decisions required before implementation (owner)
-- [ ] Approve the Worker and Durable Object, and who deploys it.
-- [ ] Maximum players per lobby (suggested: 4), and whether bots fill empty places.
+- [x] The Worker and Durable Object are approved. The owner deploys them.
+- [x] At most 4 players per lobby.
+- [ ] Whether bots fill empty places.
 - [ ] Which modes support lobbies first (suggested: Free-for-All).
-- [ ] Whether guests without accounts can play (suggested: yes, matching the public arcade).
-- [ ] Player names (suggested: preset pilot names only, with no typed names or chat, because students will use this).
+- [x] Guests without accounts can play.
+- [x] Preset pilot names only, with no typed names or chat.
 
 ## Expected behavior and acceptance criteria
 - [ ] A player can create a lobby and receives a 4-letter code; others can join with it from another browser or network.
@@ -32,6 +33,7 @@ Alternatives considered: Supabase Realtime (the free limit of 100 messages per s
 
 ## Dependencies
 - GAME-004
+- ENG-002
 
 ## Technical guidance
 Likely relevant paths (inspect before editing):
@@ -66,4 +68,4 @@ _Not implemented under this story yet._
 _Not verified under this story yet._
 
 ## QA notes
-_Awaiting architecture approval, implementation and owner approval._
+_Architecture approved on 2026-12-23. Awaiting ENG-002, the remaining decisions, implementation and owner approval._

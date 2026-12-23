@@ -23,6 +23,8 @@ scripts/check_site.py           # validate generated site files and links
 site-assets/                    # shared CSS, JavaScript, and replaceable SVGs
 *.html                          # site pages; create.html holds the Guide and Game Studio
 experiments/browser-pygame-studio/ # Game Studio runtime: sandbox, worker, Pygame and OpenGL support
+games/shared/copper_net.py      # online play for 2D games; see docs/MULTIPLAYER.md
+services/game-relay/            # multiplayer relay, deployed to Cloudflare separately by the owner
 supabase/migrations/            # database changes, applied to production by the owner
 GAME_CREATION_GUIDE.md          # student-facing downloadable guide
 tests/                          # build, front-end and database tests

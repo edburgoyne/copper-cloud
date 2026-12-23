@@ -259,11 +259,12 @@
     {
       "id": "pong",
       "title": "Pong",
-      "description": "Classic arcade table tennis against the computer or a second player. First to 7 points wins.",
+      "description": "Classic arcade table tennis against the computer, a second player, or a friend online. First to 7 points wins.",
       "category": "Arcade",
       "creator": "DaGamerZ",
       "controls": [
-        "1 / 2: select 1-player or 2-player mode on the menu",
+        "1 / 2 / 3: play the computer, two players on one keyboard, or a friend online",
+        "Online: one player creates a room and shares the 4-letter code. Use W / S or the arrow keys",
         "W / S: move left paddle",
         "Up / Down Arrows: move right paddle (2-player mode)",
         "Space: play again after game over",
@@ -273,7 +274,7 @@
         800,
         500
       ],
-      "version": "1.0.0",
+      "version": "1.1.0",
       "published": true,
       "featured": false,
       "explore": true,

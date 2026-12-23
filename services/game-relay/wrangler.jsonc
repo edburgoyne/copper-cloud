@@ -1,0 +1,15 @@
+{
+  // The multiplayer relay. See README.md in this folder.
+  "name": "copper-cloud-relay",
+  "main": "src/entry.py",
+  "compatibility_date": "2026-12-01",
+  // The second flag uses the Python library built into Cloudflare, so nothing else needs installing.
+  "compatibility_flags": ["python_workers", "disable_python_external_sdk"],
+  "send_metrics": false,
+  "workers_dev": true,
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  // Counted per visitor and never stored: 20 rooms created or joined a minute.
+  "ratelimits": [{ "name": "CONNECT_LIMIT", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } }],
+  "vars": { "ALLOWED_ORIGINS": "https://copper-cloud.pages.dev https://edburgoyne.github.io" }
+}

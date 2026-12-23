@@ -40,6 +40,8 @@ STARTUP_PATCHES = (
 )
 # Standard modules that Pygbag's Python leaves out, added next to the games that use them.
 STANDARD_MODULES = {"wave": "pygbag/stdlib/wave.py"}
+# Copper Cloud's own helpers, added the same way.
+SHARED_MODULES = {"copper_net": "games/shared/copper_net.py"}
 
 
 def load_lock(lock_path=LOCK_PATH):
@@ -83,10 +85,17 @@ def _fetch(item, cache):
     os.replace(partial, destination)
 
 
-def add_standard_modules(root, app, source):
-    """Copy the standard modules that a game imports but Pygbag lacks into the game."""
+def imports_module(source, name):
+    return re.search(rf"^[ \t]*(?:import|from)[ \t]+{name}\b", source, re.MULTILINE) is not None
+
+
+def add_helper_modules(root, app, source):
+    """Copy the shared helpers, and the standard modules that Pygbag lacks, into a game that imports them."""
+    for name, path in SHARED_MODULES.items():
+        if imports_module(source, name) and not (app / f"{name}.py").exists():
+            shutil.copyfile(Path(root) / path, app / f"{name}.py")
     for name, path in STANDARD_MODULES.items():
-        if (app / f"{name}.py").exists() or not re.search(rf"^[ \t]*(?:import|from)[ \t]+{name}\b", source, re.MULTILINE):
+        if (app / f"{name}.py").exists() or not imports_module(source, name):
             continue
         [item] = [item for item in load_lock() if item["path"] == path]
         cache = Path(root) / "build" / "engine-cache"

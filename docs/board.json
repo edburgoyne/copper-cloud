@@ -202,6 +202,16 @@
         "STU-002"
       ],
       "spec": "docs/stories/STU-004.md"
+    },
+    {
+      "id": "ENG-002",
+      "title": "Shared online multiplayer for games, starting with Pong",
+      "status": "testing",
+      "priority": "medium",
+      "depends_on": [
+        "ENG-001"
+      ],
+      "spec": "docs/stories/ENG-002.md"
     }
   ]
 }

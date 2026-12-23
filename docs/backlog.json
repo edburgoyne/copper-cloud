@@ -82,7 +82,8 @@
       "status": "backlog",
       "priority": "low",
       "depends_on": [
-        "GAME-004"
+        "GAME-004",
+        "ENG-002"
       ],
       "spec": "docs/stories/GAME-005.md"
     }

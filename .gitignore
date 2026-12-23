@@ -231,3 +231,6 @@ __marimo__/
 # Playwright browser test output
 test-results/
 playwright-report/
+
+# Cloudflare Wrangler local files
+.wrangler/

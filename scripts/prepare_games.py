@@ -8,7 +8,7 @@ import subprocess
 import sys
 import uuid
 
-from engine_assets import add_standard_modules
+from engine_assets import add_helper_modules, imports_module
 from manifest_utils import load_manifest, resolve_manifest_path
 
 
@@ -66,9 +66,11 @@ def prepare_games(root=ROOT):
             print(f"\n=== Building {game_id} from {source.relative_to(root)} ===", flush=True)
             code = source.read_text(encoding="utf-8", errors="replace")
             if uses_opengl(code):
+                if imports_module(code, "copper_net"):
+                    print(f"::warning::{game_id} is a 3D game, so it cannot play online yet.")
                 build_3d_game(root, app, game)
             else:
-                add_standard_modules(root, app, code)
+                add_helper_modules(root, app, code)
                 try:
                     subprocess.run(
                         [sys.executable, "-u", "-m", "pygbag", "--build", app_arg],
