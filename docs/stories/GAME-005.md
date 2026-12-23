@@ -15,21 +15,21 @@ Alternatives considered: Supabase Realtime (the free limit of 100 messages per s
 ## Decisions required before implementation (owner)
 - [x] The Worker and Durable Object are approved. The owner deploys them.
 - [x] At most 4 players per lobby.
-- [ ] Whether bots fill empty places.
-- [ ] Which modes support lobbies first (suggested: Free-for-All).
+- [x] Bots fill the empty places, 12 helicopters in all.
+- [x] All three modes work online. The host picks the mode.
 - [x] Guests without accounts can play.
 - [x] Preset pilot names only, with no typed names or chat.
 
 ## Expected behavior and acceptance criteria
-- [ ] A player can create a lobby and receives a 4-letter code; others can join with it from another browser or network.
-- [ ] Unknown codes, full lobbies and matches already started show a clear message.
-- [ ] Only the host can start the match.
-- [ ] Every player sees the same match, with their own health, XP, upgrades, scores, respawn and win screen, plus flags and team scores in modes that use them.
-- [ ] If a guest leaves, the match continues. If the host leaves or a connection drops, players return to the title screen with a message.
-- [ ] If the service is unavailable, solo play still works.
-- [ ] The service accepts connections only from Copper Cloud's own sites, limits message size and rate, and expires empty lobbies.
-- [ ] The service stores no personal information and does not send one player's IP address to another.
-- [ ] No secrets are included in the game source or the repository.
+- [x] A player can create a lobby and receives a 4-letter code; others can join with it from another browser or network.
+- [x] Unknown codes, full lobbies and matches already started show a clear message.
+- [x] Only the host can start the match.
+- [x] Every player sees the same match, with their own health, XP, upgrades, scores, respawn and win screen, plus flags and team scores in modes that use them.
+- [x] If a guest leaves, the match continues. If the host leaves or a connection drops, players return to the title screen with a message.
+- [x] If the service is unavailable, solo play still works.
+- [x] The service accepts connections only from Copper Cloud's own sites, limits message size and rate, and expires empty lobbies.
+- [x] The service stores no personal information and does not send one player's IP address to another.
+- [x] No secrets are included in the game source or the repository.
 
 ## Dependencies
 - GAME-004
@@ -62,10 +62,22 @@ Use the existing architecture outside the approved service and avoid unrelated r
 - Try it on the kind of network students use, since school filters may block WebSockets.
 
 ## Implementation notes
-_Not implemented under this story yet._
+- Version 2.1.0 uses the shared helper and relay from ENG-002 without changing them. The old draft lobby code is gone.
+- Press O on the title screen for online play. The host's game runs the match. Guests send counts of presses, so none are lost, and fly their own helicopter straight away while the host's position gently corrects it.
+- People are split between blue and red in turn. A bot takes over the helicopter of a guest who leaves. Only numbers are sent, never text, and both sides check everything they receive.
+- Free-for-All has no end, online or solo, so it has no win screen.
+
+Also added at the owner's request on 2026-12-23:
+- **Mega crate:** parachutes in after 25 seconds, then 45 to 70 seconds after the last one was broken. Everyone sees it on the minimap and an arrow at the edge of the screen. It drops a lot of XP, and whoever breaks it gets a full repair and an upgrade point.
+- **Bots:** in Capture the Flag a team now attacks in waves along different sides of the map, escorts its carrier, guards its base and cuts thieves off on their way home. In Team Battle bots hunt in packs. All bots retreat when badly hurt, do not shoot at walls and choose upgrades that suit their job.
+- **Two new Capture the Flag rules** so that matches cannot get stuck: helicopters do not repair while carrying a flag, and when both flags have been carried for 30 seconds, both carriers slowly overheat.
 
 ## Verification notes
-_Not verified under this story yet._
+- Three Chrome browsers played Capture the Flag through a local relay at full speed, with about 18 updates a second. Two browsers played Team Battle on a sped-up copy: mega crate, death, respawn, win screen, rematch, and a guest leaving. The host leaving returned guests to the title screen with a message.
+- Host and guest code also ran together in all three modes with thousands of broken messages, without a crash.
+- New bots against the old ones in ten simulated Capture the Flag matches of 8 minutes: 25 captures to 10, with 5 matches won and 2 lost. In Team Battle an early version won 138 to 47 and 152 to 39. Results vary a lot between matches.
+- Solo play works with the relay stopped.
+- Not checked: different networks, Safari, Firefox, slow student computers, four real players at once, and a whole match played by people.
 
 ## QA notes
-_Architecture approved on 2026-12-23. Awaiting ENG-002, the remaining decisions, implementation and owner approval._
+_Architecture approved on 2026-12-23, and modes, bots and publishing on 2026-12-23. Awaiting owner QA and approval._

@@ -75,17 +75,6 @@
         "UI-004"
       ],
       "spec": "docs/stories/MSG-001.md"
-    },
-    {
-      "id": "GAME-005",
-      "title": "Rotor Rumble multiplayer lobbies",
-      "status": "backlog",
-      "priority": "low",
-      "depends_on": [
-        "GAME-004",
-        "ENG-002"
-      ],
-      "spec": "docs/stories/GAME-005.md"
     }
   ]
 }

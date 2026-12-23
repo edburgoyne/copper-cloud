@@ -145,7 +145,7 @@
     {
       "id": "rotor-rumble",
       "title": "Rotor Rumble",
-      "description": "A top-down helicopter arena shooter against bots: play Free-for-All, Team Battle or Capture the Flag, dodge missiles with flares, and level up to pick upgrades.",
+      "description": "A top-down helicopter arena shooter: play Free-for-All, Team Battle or Capture the Flag against bots or online with up to 3 friends. Dodge missiles with flares, race for mega crates, and level up to pick upgrades.",
       "category": "Action",
       "creator": "DaGamerZ",
       "controls": [
@@ -153,13 +153,14 @@
         "W A S D or arrows fly, mouse aim, hold click to shoot",
         "SHIFT: decoy flares, SPACE or right click: missile (once upgraded)",
         "1-7 spend upgrade points, ENTER start, respawn or rematch",
+        "Online: press O, then create a room or join with a 4-letter code",
         "ESC back to the title screen"
       ],
       "aspect_ratio": [
         1000,
         680
       ],
-      "version": "2.0.0",
+      "version": "2.1.0",
       "published": true,
       "featured": false,
       "explore": true,

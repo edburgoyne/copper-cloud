@@ -7,14 +7,15 @@ Controls:
     Right click / SPACE   fire a homing MISSILE (once upgraded)
     SHIFT                 deploy decoy FLARES (base ability, breaks missile locks)
     1 - 7                 spend an upgrade point
+    O                     play online with friends (from the title screen)
     ENTER                 start / respawn (keeps 50% XP as unspent points)
     ESC                   back to menu (or quit on desktop)
 
 Run locally:  python main.py
+To play online locally, put games/shared/copper_net.py next to this file and run: pip install websockets
 """
 # ---- (website version) keep .json save files in the browser ----
 import asyncio
-import json
 import math
 import random
 import sys
@@ -63,6 +64,11 @@ if sys.platform == "emscripten":
 
 import pygame
 
+try:
+    import copper_net        # online play; the website adds this file
+except ImportError:
+    copper_net = None
+
 pygame.init()
 WIDTH, HEIGHT = 1000, 680
 WORLD = 5000                        # expanded arena
@@ -76,17 +82,22 @@ FLARE_COOLDOWN = 420                # 7 seconds
 RESPAWN_XP_KEEP = 0.50              # keep 50% of total XP as unspent upgrade points
 TEAM_KILL_GOAL = 30
 CTF_CAPTURE_GOAL = 3
+STANDOFF_FRAMES = 1800              # 30s with both flags taken: carriers start to overheat
 MIN_SPAWN_ENEMY_DIST = 950          # bots & players spawn far from live enemies
 
-# Point this at your deployed relay server (e.g., "wss://rotor-rumble.onrender.com")
-# Leave empty to hide the multiplayer menu (solo-only build). A website build needs wss://
-SERVER_URL = ""
+VERSION = "2.1.0"                   # friends need the same version to play together
+MEGA_FIRST, MEGA_EVERY = 1500, (2700, 4200)   # frames until mega crates arrive (60 = 1 second)
 
 MODES = [
     ("ffa", "FREE-FOR-ALL", "Climb to the top of the leaderboard"),
     ("team", "TEAM BATTLE", f"Red vs Blue — first team to {TEAM_KILL_GOAL} kills wins"),
     ("ctf", "CAPTURE THE FLAG", f"Steal the enemy flag — first to {CTF_CAPTURE_GOAL} captures wins"),
 ]
+
+MODE_IDS = [m[0] for m in MODES]
+TEAMS = [None, "red", "blue"]
+FLAG_STATES = ["home", "carried", "dropped"]
+EVENTS = ["shot_down", "flag_dropped", "captured", "flag_back", "returned", "took_flag", "mega_coming", "mega_broken", "left", "standoff"]
 
 UPGRADES = [
     ("damage", "DAMAGE", "+20% bullet damage", 8),
@@ -114,6 +125,13 @@ COLORS = [
 PLAYER_COLOR = (60, 230, 140)
 TEAM_COLORS = {"red": (235, 78, 72), "blue": (72, 155, 245)}
 TEAM_LIGHT = {"red": (255, 145, 140), "blue": (145, 205, 255)}
+
+# What bots like to buy first, by job
+BOT_TASTE = {
+    "attacker": {"speed": 4, "armor": 3, "guns": 3, "damage": 2, "rate": 2},
+    "defender": {"damage": 4, "rate": 4, "guns": 3, "missile": 3, "armor": 2},
+    "roamer": {"damage": 3, "rate": 3, "armor": 3, "guns": 3, "missile": 2, "speed": 2},
+}
 
 WHITE = (255, 255, 255)
 DIM = (170, 180, 200)
@@ -490,10 +508,13 @@ class Flag:
 
 
 class Copter:
-    def __init__(self, name, color, is_player=False, team=None, role="roamer"):
+    def __init__(self, name, color, is_player=False, team=None, role="roamer", pid=0, name_id=0):
         self.name = name
         self.color = color
-        self.is_player = is_player
+        self.is_player = is_player    # flown by a person, here or online
+        self.is_me = False            # flown by the person at this screen
+        self.pid = pid                # online player number, 0 for bots
+        self.name_id = name_id        # bots: place in NAMES
         self.team = team
         self.role = role
         self.total_xp = 0
@@ -524,8 +545,16 @@ class Copter:
         self.last_hit_by = None
         self.shield = SPAWN_SHIELD if self.is_player else 60
         self.respawn_in = 0
+        self.carrying = False
         # Bot brain state
         self.target = None
+        self.goal = None              # where it is flying to
+        self.order = None             # (job, point) from the team's brain
+        self.prey = None              # who the team wants shot down
+        self.retreating = False
+        self.strafe = random.choice((-1, 1))
+        self.last_spot = (0, 0)
+        self.detour, self.detour_to = 0, (0, 0)
         self.wander = (random.uniform(350, WORLD - 350), random.uniform(350, WORLD - 350))
         self.think = 0
         self.skill = random.uniform(0.55, 1.0)
@@ -584,7 +613,8 @@ class Copter:
             options = [i for i, u in enumerate(UPGRADES) if self.ups[u[0]] < u[3]]
             if not options:
                 break
-            self.upgrade(random.choice(options))
+            taste = BOT_TASTE.get(self.role, {})
+            self.upgrade(random.choices(options, [taste.get(UPGRADES[i][0], 1) for i in options])[0])
 
     # ---- movement + solid obstacle sliding ----
     def fly(self, ax, ay, solid_rects):
@@ -630,7 +660,7 @@ class Copter:
             self.shield -= 1
         if self.regen_wait > 0:
             self.regen_wait -= 1
-        else:
+        elif not self.carrying:       # no repairs while carrying a flag, so nobody can sit on it forever
             self.hp = min(self.max_hp(), self.hp + 0.085 * (1 + 0.6 * self.ups["repair"]))
 
     def shoot(self, game):
@@ -678,7 +708,7 @@ class Copter:
             self.alive = False
             game.shot_down(self, by)
 
-    # ---- bot AI (with obstacle steering, flares & CTF roles) ----
+    # ---- bot AI ----
     def steer_around_obstacles(self, dx, dy, solid_rects):
         d = math.hypot(dx, dy)
         if d < 1:
@@ -694,82 +724,138 @@ class Copter:
                 return px, py
         return nx, ny
 
+    def can_see(self, x, y, solid_rects):
+        """True if no wall is between this helicopter and the point."""
+        me = (self.x, self.y)
+        return not any(rect.clipline(me, (x, y)) for rect in solid_rects)
+
+    def near(self, x, y):
+        return math.hypot(x - self.x, y - self.y)
+
+    def bot_think(self, game):
+        """Slow decisions, made two or three times a second: who to fight and where to go."""
+        self.think = random.randint(16, 28)
+        solid_rects = game.map["solid_rects"]
+        if random.random() < 0.3:
+            self.strafe = -self.strafe
+
+        # Who to fight: close, wounded and visible enemies first. The team's prey counts as much closer.
+        best, best_score = None, 760
+        friends, foes = 0, 0
+        for c in game.copters:
+            if not c.alive or c is self:
+                continue
+            d = self.near(c.x, c.y)
+            if not self.is_enemy(c):
+                friends += d < 620
+                continue
+            foes += d < 620
+            if d > 900 or c.shield > 45:
+                continue
+            score = d * (0.55 + 0.45 * c.hp / c.max_hp())
+            if c is self.prey or any(f.carrier is c for f in game.flags.values()):
+                score *= 0.4
+            if score < best_score and (d < 260 or self.can_see(c.x, c.y, solid_rects)):
+                best, best_score = c, score
+        self.target = best
+
+        # Back off when badly hurt, or alone against several, until repaired
+        health = self.hp / self.max_hp()
+        if health < 0.3 or (foes >= friends + 3 and health < 0.7):
+            self.retreating = True
+        elif health > 0.65 or not foes and health > 0.5:
+            self.retreating = False
+
+        # Where to go: the team's order first, then the mega crate, orbs, and exploring
+        self.goal = None
+        if self.order is not None:
+            self.goal = self.order[1]
+        elif self.retreating and best is not None:
+            home = game.map["bases"][self.team] if self.team else (2 * self.x - best.x, 2 * self.y - best.y)
+            self.goal = (clamp(home[0], 200, WORLD - 200), clamp(home[1], 200, WORLD - 200))
+        elif game.mega is not None and self.near(game.mega.x, game.mega.y) < 1900 * self.skill and health > 0.5:
+            a = math.atan2(self.y - game.mega.y, self.x - game.mega.x) + 0.25 * self.strafe    # circle around it
+            self.goal = (game.mega.x + math.cos(a) * 190, game.mega.y + math.sin(a) * 190)
+        elif best is None:
+            orbs = [o for o in game.orbs if self.near(o.x, o.y) < 550]
+            if orbs:
+                o = min(orbs, key=lambda o: self.near(o.x, o.y) - 8 * o.value)
+                self.goal = (o.x, o.y)
+            else:
+                if self.near(*self.wander) < 120:
+                    self.wander = (random.uniform(350, WORLD - 350), random.uniform(350, WORLD - 350))
+                self.goal = self.wander
+
+        # Stuck behind something? Fly somewhere nearby for a moment
+        if self.goal is not None and self.near(*self.goal) > 150 and self.near(*self.last_spot) < 12 and self.detour <= 0:
+            a = random.uniform(0, math.tau)
+            self.detour, self.detour_to = 40, (self.x + math.cos(a) * 260, self.y + math.sin(a) * 260)
+        self.last_spot = (self.x, self.y)
+
     def bot_update(self, game):
         solid_rects = game.map["solid_rects"]
         # Pop flares if an enemy missile is closing in
         if self.flare_cd <= 0:
             for m in game.missiles:
-                if m.owner is not self and self.is_enemy(m.owner) and math.hypot(m.x - self.x, m.y - self.y) < 190:
+                if self.is_enemy(m.owner) and self.near(m.x, m.y) < 190:
                     self.deploy_flares(game)
                     break
-
         self.think -= 1
         if self.think <= 0:
-            self.think = random.randint(18, 36)
-            best, best_d = None, 720
-            for c in game.copters:
-                if c.alive and self.is_enemy(c):
-                    d = math.hypot(c.x - self.x, c.y - self.y)
-                    if d < best_d:
-                        best, best_d = c, d
-            self.target = best
+            self.bot_think(game)
 
-            # Mode-aware waypoint selection
-            if game.mode == "ctf" and self.team is not None:
-                enemy_team = "blue" if self.team == "red" else "red"
-                my_flag = game.flags[self.team]
-                en_flag = game.flags[enemy_team]
-                if en_flag.carrier is self:
-                    self.wander = game.map["bases"][self.team]
-                elif my_flag.state != "home" and (self.role == "defender" or math.hypot(my_flag.x - self.x, my_flag.y - self.y) < 900):
-                    self.wander = (my_flag.x, my_flag.y)
-                elif self.role == "attacker":
-                    self.wander = (en_flag.x, en_flag.y)
-                elif self.role == "defender":
-                    bx, by = game.map["bases"][self.team]
-                    self.wander = (bx + random.uniform(-240, 240), by + random.uniform(-240, 240))
-                else:
-                    self.wander = (en_flag.x + random.uniform(-250, 250), en_flag.y + random.uniform(-250, 250))
-            elif self.target is None:
-                orbs = [o for o in game.orbs if math.hypot(o.x - self.x, o.y - self.y) < 550]
-                if orbs:
-                    o = min(orbs, key=lambda o: math.hypot(o.x - self.x, o.y - self.y))
-                    self.wander = (o.x, o.y)
-                elif math.hypot(self.wander[0] - self.x, self.wander[1] - self.y) < 95:
-                    self.wander = (random.uniform(350, WORLD - 350), random.uniform(350, WORLD - 350))
-
-        # Carrying the enemy flag? Prioritize flying straight home while still shooting back
-        carrying_flag = game.mode == "ctf" and any(f.carrier is self for f in game.flags.values())
-        # CTF attackers/roamers (and defenders whose flag is missing) keep heading for the objective too,
-        # otherwise every bot gets stuck in dogfights and nobody reaches a flag
-        on_objective = carrying_flag or (game.mode == "ctf" and self.team is not None and (
-            self.role != "defender" or game.flags[self.team].state != "home"))
-        t = self.target
-        if t is not None and t.alive:
+        job = self.order[0] if self.order else ""
+        t = self.target if self.target is not None and self.target.alive else None
+        gx, gy = self.goal if self.goal is not None else (self.x, self.y)
+        far = self.near(gx, gy)
+        weave = 0.0
+        if t is not None:
             dx, dy = t.x - self.x, t.y - self.y
             d = math.hypot(dx, dy) or 1
-            lead = d / 12.0
+            lead = d / 14.0
             want = math.atan2(t.y + t.vy * lead - self.y, t.x + t.vx * lead - self.x)
-            self.aim += clamp(angle_diff(want, self.aim), -0.13 * self.skill, 0.13 * self.skill)
-            if on_objective:
-                mx, my = self.steer_around_obstacles(self.wander[0] - self.x, self.wander[1] - self.y, solid_rects)
-            elif self.hp < self.max_hp() * 0.25:
-                mx, my = self.steer_around_obstacles(-dx, -dy, solid_rects)
-            elif d > 330:
-                mx, my = self.steer_around_obstacles(dx, dy, solid_rects)
-            else:
-                mx, my = self.steer_around_obstacles(-dy + dx * 0.2, dx + dy * 0.2, solid_rects)
-            self.fly(mx, my, solid_rects)
-            if d < 580 and abs(angle_diff(want, self.aim)) < 0.26:
-                self.shoot(game)
-                if self.ups["missile"] and random.random() < 0.02:
-                    self.fire_missile(game)
+            weave = (0.25 if job == "carry" else 0.55) * self.strafe
+            if job in ("carry", "grab", "attack") or (job and far > 380) or self.retreating:
+                mx, my = gx - self.x, gy - self.y                          # the job matters more than the fight
+            elif d > 340:
+                mx, my = dx, dy
+            else:                                                          # circle the enemy, not too close
+                push = 0.35 if d > 230 else -0.5
+                mx, my = -dy * self.strafe + dx * push, dx * self.strafe + dy * push
+                weave = 0.0
         else:
-            wx, wy = self.wander[0] - self.x, self.wander[1] - self.y
-            mx, my = self.steer_around_obstacles(wx, wy, solid_rects)
-            self.fly(mx, my, solid_rects)
-            if math.hypot(wx, wy) > 10:
-                self.aim += clamp(angle_diff(math.atan2(my, mx), self.aim), -0.09, 0.09)
+            mx, my = gx - self.x, gy - self.y
+            want, d = math.atan2(my, mx) if far > 10 else self.aim, 9999
+            if game.mega is not None and game.mega.landed and self.near(game.mega.x, game.mega.y) < 480 and job != "carry":
+                want = math.atan2(game.mega.y - self.y, game.mega.x - self.x)
+                d = self.near(game.mega.x, game.mega.y)
+
+        if self.detour > 0:
+            self.detour -= 1
+            mx, my = self.detour_to[0] - self.x, self.detour_to[1] - self.y
+        length = math.hypot(mx, my)
+        if length > (30 if job in ("grab", "carry", "attack") else 70) or t is not None:
+            length = length or 1
+            mx, my = mx / length, my / length
+            sway = weave * math.sin(game.tick * 0.07 + self.skill * 40)    # weave so shots are harder to land
+            mx, my = mx - my * sway, my + mx * sway
+            crew = [] if job in ("carry", "attack", "grab", "hunt") else game.copters
+            for c in crew:                                                 # keep some space between teammates
+                if c is not self and c.alive and not self.is_enemy(c) and abs(c.x - self.x) < 70 and abs(c.y - self.y) < 70:
+                    gap = self.near(c.x, c.y) or 1
+                    mx += (self.x - c.x) / gap * 0.6
+                    my += (self.y - c.y) / gap * 0.6
+            mx, my = self.steer_around_obstacles(mx, my, solid_rects)
+        else:
+            mx = my = 0
+        self.fly(mx, my, solid_rects)
+        turn = 0.13 * self.skill if d < 9000 else 0.09
+        self.aim += clamp(angle_diff(want, self.aim), -turn, turn)
+        if d < 600 and abs(angle_diff(want, self.aim)) < 0.24:
+            if self.cooldown <= 0 and (t is None or self.can_see(t.x, t.y, solid_rects)):
+                self.shoot(game)
+            if t is not None and self.ups["missile"] and random.random() < 0.02:
+                self.fire_missile(game)
 
     def draw(self, surface, cx, cy):
         sx, sy = self.x - cx, self.y - cy
@@ -809,9 +895,9 @@ class Copter:
         pygame.draw.polygon(surface, dark, body, 2)
         pygame.draw.circle(surface, (150, 215, 255), (int(sx + fx * 12), int(sy + fy * 12)), 7)
 
-        # Highlight ring on the local player in team modes
+        # Highlight ring on people: white for you, cyan for friends online
         if self.is_player:
-            pygame.draw.circle(surface, (255, 255, 255), (int(sx), int(sy)), 28, 1)
+            pygame.draw.circle(surface, WHITE if self.is_me else CYAN, (int(sx), int(sy)), 28, 1)
 
         # Main spinning rotor
         for k in range(2):
@@ -823,7 +909,7 @@ class Copter:
         if self.shield > 0 and (self.shield > 40 or self.shield % 8 < 4):
             pygame.draw.circle(surface, (140, 220, 255), (int(sx), int(sy)), 40, 3)
 
-        name_col = GOLD if self.is_player else (TEAM_LIGHT[self.team] if self.team else WHITE)
+        name_col = GOLD if self.is_me else CYAN if self.is_player else (TEAM_LIGHT[self.team] if self.team else WHITE)
         name = font_tiny.render(f"{self.name}  Lv {self.level}", True, name_col)
         surface.blit(name, (sx - name.get_width() // 2, sy - 52))
         frac = clamp(self.hp / self.max_hp(), 0, 1)
@@ -835,7 +921,7 @@ class Bullet:
     def __init__(self, x, y, angle, damage, owner):
         self.x, self.y = x, y
         self.vx, self.vy = math.cos(angle) * 14, math.sin(angle) * 14
-        self.damage, self.owner = damage, owner
+        self.angle, self.damage, self.owner = angle, damage, owner
         self.life = 55
         self.alive = True
 
@@ -861,6 +947,10 @@ class Bullet:
                 cr.hurt(self.damage, self.owner, game)
                 self.alive = False
                 return
+        mega = game.mega
+        if mega is not None and mega.landed and abs(mega.x - self.x) < 40 and abs(mega.y - self.y) < 40:
+            mega.hurt(self.damage, self.owner, game)
+            self.alive = False
 
     def draw(self, surface, cx, cy):
         sx, sy = self.x - cx, self.y - cy
@@ -905,12 +995,15 @@ class Missile:
             game.booms.append([self.x, self.y, 0, 50])
             return
 
-        if hit_copter or hit_wall or self.life <= 0:
+        hit_mega = game.mega is not None and game.mega.landed and math.hypot(game.mega.x - self.x, game.mega.y - self.y) < 45
+        if hit_copter or hit_wall or hit_mega or self.life <= 0:
             self.alive = False
             game.booms.append([self.x, self.y, 0, 72])
             for c in game.copters:
                 if c.alive and self.owner.is_enemy(c) and math.hypot(c.x - self.x, c.y - self.y) < 72:
                     c.hurt(self.damage, self.owner, game)
+            if game.mega is not None and math.hypot(game.mega.x - self.x, game.mega.y - self.y) < 90:
+                game.mega.hurt(self.damage, self.owner, game)
 
     def draw(self, surface, cx, cy):
         sx, sy = self.x - cx, self.y - cy
@@ -921,9 +1014,9 @@ class Missile:
 
 
 class Orb:
-    def __init__(self, x, y, value):
-        self.x = clamp(x + random.uniform(-30, 30), 60, WORLD - 60)
-        self.y = clamp(y + random.uniform(-30, 30), 60, WORLD - 60)
+    def __init__(self, x, y, value, scatter=30):
+        self.x = clamp(x + random.uniform(-scatter, scatter), 60, WORLD - 60)
+        self.y = clamp(y + random.uniform(-scatter, scatter), 60, WORLD - 60)
         self.value = value
         self.alive = True
         self.t = random.uniform(0, 6)
@@ -949,14 +1042,8 @@ class Orb:
 
 
 class Crate:
-    def __init__(self, solid_rects):
-        for _ in range(40):
-            x, y = random.uniform(220, WORLD - 220), random.uniform(220, WORLD - 220)
-            if not any(r.inflate(50, 50).collidepoint(x, y) for r in solid_rects):
-                self.x, self.y = x, y
-                break
-        else:
-            self.x, self.y = random.uniform(220, WORLD - 220), random.uniform(220, WORLD - 220)
+    def __init__(self, x, y):
+        self.x, self.y = x, y
         self.hp = 40
         self.alive = True
 
@@ -975,52 +1062,320 @@ class Crate:
         pygame.draw.line(surface, (90, 60, 25), (sx + 16, sy - 16), (sx - 16, sy + 16), 3)
 
 
+class MegaCrate:
+    """A huge supply crate that parachutes in now and then. Everyone sees where it is."""
+
+    HP = 700
+    FALL = 240
+
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+        self.hp = self.HP
+        self.fall = self.FALL        # frames until it lands; it cannot be shot before that
+        self.alive = True
+
+    @property
+    def landed(self):
+        return self.fall <= 0
+
+    def update(self):
+        if self.fall > 0:
+            self.fall -= 1
+
+    def hurt(self, amount, by, game):
+        if not self.landed or not self.alive:
+            return
+        before = int(self.hp // 100)
+        self.hp -= amount
+        if self.hp // 100 < before:                 # every 100 damage knocks something loose
+            game.orbs.append(Orb(self.x + random.uniform(-50, 50), self.y + random.uniform(-50, 50), 12))
+        if self.hp <= 0:
+            self.alive = False
+            for _ in range(14):
+                game.orbs.append(Orb(self.x + random.uniform(-70, 70), self.y + random.uniform(-70, 70), 24))
+            by.hp = by.max_hp()                     # whoever breaks it: full repair and an upgrade point
+            by.points += 1
+            if not by.is_player:
+                by.bot_spend()
+            game.booms.append([self.x, self.y, 0, 130])
+            game.say("mega_broken", by)
+
+    def draw(self, surface, cx, cy, tick):
+        sx, sy = int(self.x - cx), int(self.y - cy)
+        if not (-120 < sx < WIDTH + 120 and -420 < sy < HEIGHT + 120):
+            return
+        up = self.fall
+        pygame.draw.ellipse(surface, (28, 46, 28), (sx - 40, sy - 26, 92, 66))
+        sy -= up
+        if up > 0:
+            pygame.draw.circle(surface, (235, 235, 240), (sx, sy - 78), 46)
+            pygame.draw.circle(surface, (225, 80, 70), (sx, sy - 78), 46, 8)
+            for ox in (-42, 42):
+                pygame.draw.line(surface, (230, 230, 230), (sx + ox, sy - 66), (sx + ox // 2, sy - 34), 2)
+        box = pygame.Rect(sx - 36, sy - 36, 72, 72)
+        pygame.draw.rect(surface, (196, 142, 46), box, border_radius=6)
+        pygame.draw.rect(surface, (110, 74, 20), box, 5, border_radius=6)
+        pygame.draw.line(surface, (110, 74, 20), box.topleft, box.bottomright, 5)
+        pygame.draw.line(surface, (110, 74, 20), box.topright, box.bottomleft, 5)
+        pygame.draw.circle(surface, GOLD, (sx, sy), 15)
+        pygame.draw.circle(surface, (110, 74, 20), (sx, sy), 15, 3)
+        if up <= 0:
+            pygame.draw.circle(surface, GOLD, (sx, sy), 56 + int(math.sin(tick * 0.1) * 6), 2)
+            pygame.draw.rect(surface, (40, 20, 20), (sx - 40, sy + 48, 80, 8))
+            pygame.draw.rect(surface, GOLD, (sx - 40, sy + 48, int(80 * clamp(self.hp / self.HP, 0, 1)), 8))
+
+
 # ---------------------------------------------------------------------------
-# Solo Game Simulation (FFA, Team Battle, CTF)
+# Team tactics: gives every bot in a team a job, twice a second
+# ---------------------------------------------------------------------------
+class TeamBrain:
+    LANES = (-1500, 0, 1500)         # north, middle and south routes across the map
+
+    def __init__(self, team):
+        self.team = team
+        self.enemy = "blue" if team == "red" else "red"
+        self.lane = random.choice(self.LANES)
+        self.stage = 0               # attack wave: 0 cross the map, 1 gather, 2 go for the flag
+        self.waited = 0
+        self.wave = []
+        self.carry_side = 0
+
+    def crowd(self, foes, x, y, reach=700):
+        """How many enemies are around a point."""
+        return sum(math.hypot(c.x - x, c.y - y) < reach for c in foes)
+
+    def think(self, game):
+        bots = [c for c in game.copters if c.team == self.team and c.alive and not c.is_player]
+        foes = [c for c in game.copters if c.team == self.enemy and c.alive]
+        for c in bots:
+            c.order, c.prey = None, None
+        if game.mode == "ctf":
+            self.capture_the_flag(game, bots, foes)
+        else:
+            self.team_battle(game, bots, foes)
+
+    def team_battle(self, game, bots, foes):
+        """Hunt in two packs instead of one at a time."""
+        bots.sort(key=lambda c: c.y)
+        half = (len(bots) + 1) // 2
+        for pack in (bots[:half], bots[half:]):
+            pack = [c for c in pack if not c.retreating]
+            if not pack or not foes:
+                continue
+            x, y = sum(c.x for c in pack) / len(pack), sum(c.y for c in pack) / len(pack)
+            prey = min(foes, key=lambda c: math.hypot(c.x - x, c.y - y) + 260 * self.crowd(foes, c.x, c.y, 500))
+            for c in pack:
+                c.prey = prey
+                if c.near(x, y) > 520:
+                    c.order = ("regroup", (x, y))
+                elif game.mega is None and c.near(prey.x, prey.y) > 420:
+                    c.order = ("hunt", (prey.x, prey.y))
+
+    def capture_the_flag(self, game, bots, foes):
+        home, away = game.map["bases"][self.team], game.map["bases"][self.enemy]
+        inward = 1 if home[0] < away[0] else -1           # which way the enemy is
+        ours, theirs = game.flags[self.team], game.flags[self.enemy]
+        carrier = theirs.carrier if theirs.state == "carried" else None
+        thief = ours.carrier if ours.state == "carried" else None
+        free = list(bots)
+
+        def send(count, job, point, prey=None, spread=0):
+            """Give a job to the closest free bots."""
+            free.sort(key=lambda c: c.near(*point))
+            for i, c in enumerate(free[:max(0, count)]):
+                a = i * 2.4 + c.skill * 6
+                c.order = (job, (clamp(point[0] + math.cos(a) * spread, 120, WORLD - 120),
+                                 clamp(point[1] + math.sin(a) * spread, 120, WORLD - 120)))
+                c.prey = prey
+            del free[:max(0, count)]
+
+        # 1. The flag carrier flies home around the enemies, or waits safely until our own flag is back
+        if carrier in free:
+            free.remove(carrier)
+            if ours.state != "home":
+                spot = (home[0] - inward * 300, home[1] + (330 if carrier.y > home[1] else -330))
+            elif abs(carrier.x - home[0]) < 900:
+                spot = home
+            else:
+                x = carrier.x - inward * 700
+                spots = [(x, clamp(carrier.y + side * 330, 250, WORLD - 250), side) for side in (-1, 0, 1)]
+                best = min(spots, key=lambda s: 420 * self.crowd(foes, s[0], s[1]) + 0.35 * abs(s[1] - home[1])
+                           - (150 if s[2] == self.carry_side else 0))
+                self.carry_side, spot = best[2], best[:2]
+            carrier.order = ("carry", spot)
+
+        # 2. Win our own flag back: cut the thief off on their way home, or pick the dropped flag up
+        dug_in = thief is not None and math.hypot(thief.x - away[0], thief.y - away[1]) < 750
+        if dug_in:                                         # the thief is home already: only a wave can get them (5.)
+            pass
+        elif thief is not None:
+            # everyone heads for the first point of the way home that they can reach before the thief
+            hunters = len(free) if carrier is None else max(2, len(free) // 2)
+            free.sort(key=lambda c: c.near(*self.cut_off(c, thief, away)) + 0.5 * c.near(thief.x, thief.y))
+            for c in free[:hunters]:
+                c.order, c.prey = ("hunt", self.cut_off(c, thief, away)), thief
+            del free[:hunters]
+        elif ours.state == "dropped":
+            send(1, "grab", (ours.x, ours.y))
+            send(1, "guard", (ours.x, ours.y), spread=160)
+
+        # 3. Escort our carrier: one in front, one behind
+        if carrier is not None:
+            danger = min(foes, key=lambda c: math.hypot(c.x - carrier.x, c.y - carrier.y), default=None)
+            send(1, "escort", (carrier.x - inward * 190, carrier.y), danger)
+            send(1, "escort", (carrier.x + inward * 170, carrier.y), danger)
+
+        # 4. Guards stay near the flag, on the side the danger comes from
+        if ours.state == "home":
+            raiders = [c for c in foes if math.hypot(c.x - home[0], c.y - home[1]) < 1500]
+            count = min(1 + (len(raiders) > 1), max(1, len(bots) // 2))
+            raider = min(raiders, key=lambda c: math.hypot(c.x - home[0], c.y - home[1]), default=None)
+            if raider is not None:
+                a = math.atan2(raider.y - home[1], raider.x - home[0])
+                send(count, "guard", (home[0] + math.cos(a) * 230, home[1] + math.sin(a) * 230), raider, 70)
+            else:
+                send(count, "guard", (home[0] + inward * 260, home[1]), spread=220)
+
+        # 5. Everyone else attacks together
+        if theirs.state == "dropped":
+            send(2, "grab", (theirs.x, theirs.y))
+        if dug_in:
+            self.attack_in_waves(free, foes, away, inward, thief, thief)
+        elif carrier is not None:
+            self.stage, self.wave = 0, []
+            for c in free:
+                c.order = ("escort", (carrier.x - inward * 420, carrier.y + 260 * c.strafe))
+        else:
+            self.attack_in_waves(free, foes, away, inward, theirs, None)
+
+    def cut_off(self, c, thief, away):
+        """Where this bot can meet a thief who is flying home."""
+        way = math.hypot(away[0] - thief.x, away[1] - thief.y) or 1
+        dx, dy = (away[0] - thief.x) / way, (away[1] - thief.y) / way
+        for ahead in range(0, int(way), 150):
+            x, y = thief.x + dx * ahead, thief.y + dy * ahead
+            if c.near(x, y) <= ahead + 120:
+                return x, y
+        return (thief.x, thief.y) if c.near(thief.x, thief.y) < c.near(*away) else away
+
+    def attack_in_waves(self, bots, foes, away, inward, target, prey):
+        """Cross the map along one side, gather near the enemy base, then all go in at once.
+        Bots that come back later wait at the gathering point and form the next wave."""
+        bots = [c for c in bots if not (c.retreating and c.near(*away) > 900)]
+        self.wave = [c for c in self.wave if c in bots]
+        if self.stage == 2 and not self.wave:              # that wave is over: come from the quietest side next
+            self.stage = 0
+        if self.stage == 0:
+            crowds = [(self.crowd(foes, away[0] - inward * 900, away[1] + lane * 0.55, 800) + random.random() * 2, lane)
+                      for lane in self.LANES]
+            self.lane = self.lane if self.waited else min(crowds)[1]
+            self.waited = 1
+        half_way = (WORLD / 2, clamp(away[1] + self.lane, 300, WORLD - 300))
+        gather = (away[0] - inward * 1000, clamp(away[1] + self.lane * 0.55, 300, WORLD - 300))
+        ready = [c for c in bots if c.near(*gather) < 420]
+        if self.stage == 0 and ready:
+            self.stage = 1
+        if self.stage == 1:
+            self.waited += 1
+            if len(ready) >= 3 or len(ready) == len(bots) > 0 or (ready and self.waited > 7):   # about 3 seconds
+                self.stage, self.wave, self.waited = 2, ready, 0
+        for i, c in enumerate(bots):
+            close = c.near(target.x, target.y) < 600
+            if c in self.wave or close:
+                # some clear the guards while the others go for the flag
+                job = "raid" if prey is not None or (i % 3 == 2 and self.crowd(foes, target.x, target.y, 600)) else "attack"
+                c.order, c.prey = (job, (target.x, target.y)), prey
+            else:
+                past = (c.x - half_way[0]) * inward > -200
+                x, y = gather if past else half_way
+                c.order = ("advance", (x + math.cos(i * 2.1) * 130, y + math.sin(i * 2.1) * 130))
+
+
+# ---------------------------------------------------------------------------
+# The match (FFA, Team Battle, CTF), used for solo play and by the host online
 # ---------------------------------------------------------------------------
 class Game:
-    def __init__(self, mode="ffa"):
+    def __init__(self, mode="ffa", people=(1,), name_of=None):
+        """people: the player numbers of everyone who is not a bot. Number 1 plays on this screen."""
         self.mode = mode
         self.map = make_map()
         self.tick = 0
         self.team_score = {"red": 0, "blue": 0}
         self.winner = None
         self.flags = {}
+        self.brains = []
+        self.standoff = 0            # frames that both flags have been carried at once
+        teams = mode in ("team", "ctf")
         if mode == "ctf":
             for team, (bx, by) in self.map["bases"].items():
                 self.flags[team] = Flag(team, bx, by)
+        if teams:
+            self.brains = [TeamBrain("red"), TeamBrain("blue")]
 
-        player_team = "blue" if mode in ("team", "ctf") else None
-        self.player = Copter("YOU", PLAYER_COLOR, is_player=True, team=player_team)
-        self.copters = [self.player]
-
-        names = random.sample(NAMES, BOT_COUNT)
-        roles = ["attacker", "defender", "roamer"]
-        for i, n in enumerate(names):
-            if mode in ("team", "ctf"):
-                team = "red" if i < (BOT_COUNT + 1) // 2 else "blue"
-                col = TEAM_COLORS[team]
-                role = roles[i % len(roles)]
-            else:
-                team = None
-                col = COLORS[i % len(COLORS)]
-                role = "roamer"
-            c = Copter(n, col, is_player=False, team=team, role=role)
+        # People join blue and red in turn, then bots fill both teams up equally
+        self.copters = []
+        for i, pid in enumerate(people):
+            c = Copter(name_of(pid) if name_of else "YOU", PLAYER_COLOR if pid == 1 else COLORS[i % len(COLORS)],
+                       is_player=True, team=("blue", "red")[i % 2] if teams else None, pid=pid)
+            c.is_me = pid == 1
             self.copters.append(c)
+        self.player = self.copters[0]
+        taken = {c.name for c in self.copters}
+        names = random.sample([n for n in NAMES if n not in taken], BOT_COUNT + 1 - len(self.copters))
+        roles = ["attacker", "defender", "roamer"]
+        for n in names:
+            i = len(self.copters)
+            count = {t: sum(c.team == t for c in self.copters) for t in ("red", "blue")}
+            team = min(("red", "blue"), key=count.get) if teams else None
+            self.copters.append(Copter(n, TEAM_COLORS[team] if teams else COLORS[i % len(COLORS)], team=team,
+                                       role=roles[count[team] % 3] if teams else "roamer", name_id=NAMES.index(n)))
 
         # Place everyone at safe, distant spawns
         for c in self.copters:
             c.reset(pos=self.find_safe_spawn(c.team), keep_xp=0)
-        for c in self.copters[1:]:
-            c.gain_xp(random.randint(0, 140))
+        for c in self.copters:
+            if not c.is_player:
+                c.gain_xp(random.randint(0, 140))
 
         self.bullets, self.missiles, self.flares = [], [], []
         self.orbs, self.booms, self.smoke = [], [], []
-        self.crates = [Crate(self.map["solid_rects"]) for _ in range(CRATE_COUNT)]
-        self.feed = []
-        self.dead_timer = 0
-        self.shot_by = None
+        self.crates = [Crate(*self.clear_spot()) for _ in range(CRATE_COUNT)]
+        self.mega, self.mega_in = None, MEGA_FIRST
+        self.feed = []               # [event, who, whom, team, frames left]
         self.cam = (0, 0)
+        self.follow_player()
+
+    def clear_spot(self, edge=220, room=50):
+        """A random place that is not inside a wall."""
+        for _ in range(40):
+            x, y = random.uniform(edge, WORLD - edge), random.uniform(edge, WORLD - edge)
+            if not any(r.inflate(room, room).collidepoint(x, y) for r in self.map["solid_rects"]):
+                break
+        return x, y
+
+    def say(self, event, who=None, whom=None, team=None):
+        self.feed.append([event, who, whom, team, 240])
+
+    def feed_text(self, event, who, whom, team):
+        a, b, t = who.name if who else "Someone", whom.name if whom else "someone", (team or "").upper()
+        return {
+            "shot_down": f"{a} shot down {b}" if who else f"{b} overheated", "flag_dropped": f"{t} flag dropped!", "captured": f"{a} CAPTURED the {t} flag!",
+            "flag_back": f"{t} flag returned to base", "returned": f"{a} returned the {t} flag!", "took_flag": f"{a} took the {t} flag!",
+            "mega_coming": "A MEGA CRATE is dropping in!", "mega_broken": f"{a} broke the MEGA CRATE!",
+            "left": f"A player left, {a} takes over", "standoff": "STANDOFF! Both flag carriers are overheating",
+        }[event]
+
+    def hand_to_bot(self, pid):
+        """An online player left: a bot flies their helicopter from here on."""
+        for c in self.copters:
+            if c.pid == pid:
+                used = {o.name for o in self.copters}
+                c.name = random.choice([n for n in NAMES if n not in used])
+                c.name_id = NAMES.index(c.name)
+                c.pid, c.is_player = 0, False
+                c.respawn_in = 120
+                c.bot_spend()
+                self.say("left", c)
 
     def find_safe_spawn(self, team=None):
         solid_rects = self.map["solid_rects"]
@@ -1050,11 +1405,10 @@ class Game:
             self.orbs.append(Orb(victim.x, victim.y, max(7, drop // 8)))
 
         # Drop flag if victim was carrying one
-        if self.mode == "ctf":
-            for f in self.flags.values():
-                if f.carrier is victim:
-                    f.drop(victim.x, victim.y)
-                    self.feed.append([f"{f.team.upper()} flag dropped!", 240])
+        for f in self.flags.values():
+            if f.carrier is victim:
+                f.drop(victim.x, victim.y)
+                self.say("flag_dropped", team=f.team)
 
         if by is not None:
             by.kills += 1
@@ -1064,14 +1418,19 @@ class Game:
                 if self.team_score[by.team] >= TEAM_KILL_GOAL:
                     self.winner = by.team
 
-        self.feed.append([f"{by.name if by else 'Hazard'} shot down {victim.name}", 240])
-        if victim.is_player:
-            self.dead_timer = 1
-            self.shot_by = by.name if by else "hazard"
-        else:
-            victim.respawn_in = random.randint(120, 240)
+        self.say("shot_down", by, victim)
+        victim.respawn_in = random.randint(120, 240)
 
     def update_ctf(self):
+        # Both teams hiding with a flag would last forever, so after a while the carriers overheat
+        self.standoff = self.standoff + 1 if all(f.state == "carried" for f in self.flags.values()) else 0
+        if self.standoff == STANDOFF_FRAMES:
+            self.say("standoff")
+        if self.standoff >= STANDOFF_FRAMES and self.standoff % 30 == 0:
+            for f in self.flags.values():
+                if f.carrier is not None:
+                    f.carrier.hurt(4, None, self)
+
         for team, f in self.flags.items():
             if f.state == "carried":
                 if f.carrier is None or not f.carrier.alive:
@@ -1084,7 +1443,7 @@ class Game:
                     if math.hypot(f.x - bx, f.y - by) < 75 and self.flags[c_team].state == "home":
                         self.team_score[c_team] += 1
                         f.carrier.gain_xp(120)
-                        self.feed.append([f"{f.carrier.name} CAPTURED the {team.upper()} flag!", 300])
+                        self.say("captured", f.carrier, team=team)
                         f.return_home()
                         if self.team_score[c_team] >= CTF_CAPTURE_GOAL and self.winner is None:
                             self.winner = c_team
@@ -1093,7 +1452,7 @@ class Game:
                     f.drop_timer -= 1
                     if f.drop_timer <= 0:
                         f.return_home()
-                        self.feed.append([f"{team.upper()} flag returned to base", 220])
+                        self.say("flag_back", team=team)
                         continue
                 for c in self.copters:
                     if not c.alive or c.team is None:
@@ -1102,17 +1461,28 @@ class Game:
                         if c.team == team and f.state == "dropped":
                             f.return_home()
                             c.gain_xp(45)
-                            self.feed.append([f"{c.name} returned the {team.upper()} flag!", 220])
+                            self.say("returned", c, team=team)
                             break
                         elif c.team != team:
                             f.state = "carried"
                             f.carrier = c
-                            self.feed.append([f"{c.name} took the {team.upper()} flag!", 240])
+                            self.say("took_flag", c, team=team)
                             break
 
-    def update(self, inp):
+    def update_mega(self):
+        if self.mega is None:
+            self.mega_in -= 1
+            if self.mega_in <= 0:
+                self.mega = MegaCrate(*self.clear_spot(edge=900, room=130))
+                self.say("mega_coming")
+        else:
+            self.mega.update()
+            if not self.mega.alive:
+                self.mega, self.mega_in = None, random.randint(*MEGA_EVERY)
+
+    def update(self, inputs):
+        """Move the match on by one frame. inputs: {player number: what they are doing}"""
         self.tick += 1
-        p = self.player
         solid_rects = self.map["solid_rects"]
 
         if self.winner is not None:
@@ -1122,21 +1492,32 @@ class Game:
             self.booms = [b for b in self.booms if b[2] < 30]
             return
 
-        if p.alive:
-            mx, my = inp["aim"]
-            p.aim = math.atan2(my + self.cam[1] - p.y, mx + self.cam[0] - p.x)
-            p.fly(*inp["move"], solid_rects)
-            if inp["shoot"]:
-                p.shoot(self)
-            if inp["missile"]:
-                p.fire_missile(self)
-            if inp["flare"]:
-                p.deploy_flares(self)
-            for i in inp["upgrades"]:
-                p.upgrade(i)
-        elif self.dead_timer:
-            self.dead_timer += 1
+        idle = {"move": (0, 0), "aim": None, "shoot": False, "missile": False, "flare": False, "respawn": False, "upgrades": []}
+        for p in self.copters:
+            if not p.is_player:
+                continue
+            inp = inputs.get(p.pid, idle)
+            if p.alive:
+                if inp["aim"] is not None:
+                    p.aim = inp["aim"]
+                p.fly(*inp["move"], solid_rects)
+                if inp["shoot"]:
+                    p.shoot(self)
+                if inp["missile"]:
+                    p.fire_missile(self)
+                if inp["flare"]:
+                    p.deploy_flares(self)
+                for i in inp["upgrades"]:
+                    p.upgrade(i)
+            elif inp["respawn"]:
+                p.reset(pos=self.find_safe_spawn(p.team), keep_xp=int(p.total_xp * RESPAWN_XP_KEEP))
 
+        self.update_mega()
+        for c in self.copters:
+            c.carrying = any(f.carrier is c for f in self.flags.values())
+        for i, brain in enumerate(self.brains):
+            if (self.tick + i * 15) % 30 == 0:
+                brain.think(self)
         for c in self.copters:
             if c.alive:
                 c.update_common()
@@ -1161,7 +1542,7 @@ class Game:
         self.orbs = [o for o in self.orbs if o.alive]
         self.crates = [c for c in self.crates if c.alive]
         while len(self.crates) < CRATE_COUNT:
-            self.crates.append(Crate(solid_rects))
+            self.crates.append(Crate(*self.clear_spot()))
         if len(self.orbs) < 80 and random.random() < 0.06:
             self.orbs.append(Orb(random.uniform(160, WORLD - 160), random.uniform(160, WORLD - 160), 6))
 
@@ -1172,25 +1553,30 @@ class Game:
             s[2] -= 1
         self.smoke = [s for s in self.smoke if s[2] > 0]
         for f in self.feed:
-            f[1] -= 1
-        self.feed = [f for f in self.feed if f[1] > 0][-5:]
+            f[4] -= 1
+        self.feed = [f for f in self.feed if f[4] > 0][-5:]
+        self.follow_player()
 
+    def follow_player(self):
+        p = self.player
         self.cam = (
             clamp(p.x - WIDTH / 2, -100, WORLD - WIDTH + 100),
             clamp(p.y - HEIGHT / 2, -100, WORLD - HEIGHT + 100),
         )
 
-    def respawn_player(self):
-        kept = int(self.player.total_xp * RESPAWN_XP_KEEP)
-        self.player.reset(pos=self.find_safe_spawn(self.player.team), keep_xp=kept)
-        self.dead_timer = 0
-
     def draw(self, surface):
+        if self.player is None:          # online, before the first message from the host
+            surface.fill((22, 34, 28))
+            img = font_med.render("Joining the match...", True, GOLD)
+            surface.blit(img, (WIDTH // 2 - img.get_width() // 2, HEIGHT // 2))
+            return
         cx, cy = self.cam
         draw_map_ground(surface, self.map, cx, cy, self.mode)
         for cr in self.crates:
             if -40 < cr.x - cx < WIDTH + 40 and -40 < cr.y - cy < HEIGHT + 40:
                 cr.draw(surface, cx, cy)
+        if self.mega is not None and self.mega.landed:
+            self.mega.draw(surface, cx, cy, self.tick)
         for o in self.orbs:
             if -20 < o.x - cx < WIDTH + 20 and -20 < o.y - cy < HEIGHT + 20:
                 o.draw(surface, cx, cy)
@@ -1210,14 +1596,35 @@ class Game:
                 f.draw(surface, cx, cy, self.tick)
         # Draw fly-through roofs ABOVE helicopters
         draw_map_canopy(surface, self.map, cx, cy)
+        if self.mega is not None and not self.mega.landed:
+            self.mega.draw(surface, cx, cy, self.tick)
         for x, y, t, r in self.booms:
             rr = int(r * (0.3 + t / 30))
             pygame.draw.circle(surface, (255, 160, 60), (int(x - cx), int(y - cy)), rr)
             pygame.draw.circle(surface, (255, 240, 170), (int(x - cx), int(y - cy)), max(2, rr // 2))
         self.draw_hud(surface)
 
+    def draw_mega_pointer(self, surface):
+        """An arrow at the edge of the screen that points to the mega crate."""
+        sx, sy = self.mega.x - self.cam[0], self.mega.y - self.cam[1]
+        if 40 < sx < WIDTH - 40 and 40 < sy < HEIGHT - 40:
+            return
+        a = math.atan2(sy - HEIGHT / 2, sx - WIDTH / 2)
+        reach = min((WIDTH / 2 - 60) / max(abs(math.cos(a)), 0.001), (HEIGHT / 2 - 110) / max(abs(math.sin(a)), 0.001))
+        x, y = WIDTH / 2 + math.cos(a) * reach, HEIGHT / 2 + math.sin(a) * reach
+        tip = [(x + math.cos(a + o) * r, y + math.sin(a + o) * r) for o, r in ((0, 20), (2.5, 15), (-2.5, 15))]
+        pygame.draw.polygon(surface, GOLD if self.tick // 15 % 2 else (255, 240, 180), tip)
+        far = int(math.hypot(self.mega.x - self.player.x, self.mega.y - self.player.y) / 10)
+        img = font_tiny.render(f"MEGA CRATE {far}m", True, GOLD)
+        surface.blit(img, (clamp(x - img.get_width() / 2, 6, WIDTH - img.get_width() - 6), y + (-38 if sy > HEIGHT / 2 else 22)))
+
     def draw_hud(self, surface):
         p = self.player
+        if self.mega is not None:
+            self.draw_mega_pointer(surface)
+            if self.mega.fall > 60:
+                img = font_med.render("MEGA CRATE INCOMING!", True, GOLD)
+                surface.blit(img, (WIDTH // 2 - img.get_width() // 2, 70))
         need = XP_FOR_LEVEL(p.level)
         bw = 420
         bx = WIDTH // 2 - bw // 2
@@ -1271,8 +1678,10 @@ class Game:
         pygame.draw.rect(surface, (14, 18, 24), (WIDTH - 220, 10, 210, 30 + 22 * len(board)), border_radius=8)
         surface.blit(font_small.render("LEADERBOARD", True, GOLD), (WIDTH - 208, 16))
         for i, c in enumerate(board):
-            if c.is_player:
+            if c.is_me:
                 col = GOLD
+            elif c.is_player:
+                col = CYAN
             elif c.team:
                 col = TEAM_LIGHT[c.team] if c.alive else (110, 110, 120)
             else:
@@ -1282,8 +1691,8 @@ class Game:
             surface.blit(sc, (WIDTH - 20 - sc.get_width(), 42 + i * 22))
 
         # Kill/objective feed (top left)
-        for i, (text, _) in enumerate(self.feed):
-            surface.blit(font_tiny.render(text, True, (255, 210, 175)), (14, 14 + i * 18))
+        for i, (*event, _) in enumerate(self.feed):
+            surface.blit(font_tiny.render(self.feed_text(*event), True, (255, 210, 175)), (14, 14 + i * 18))
 
         # Minimap (bottom right)
         mm = 156
@@ -1298,8 +1707,10 @@ class Game:
             pygame.draw.rect(surface, (85, 95, 105), (rx, ry, rw, rh))
         for c in self.copters:
             if c.alive:
-                if c.is_player:
+                if c.is_me:
                     col, rad = WHITE, 4
+                elif c.is_player and not c.team:
+                    col, rad = CYAN, 4
                 elif c.team:
                     col, rad = TEAM_COLORS[c.team], 3
                 else:
@@ -1309,6 +1720,10 @@ class Game:
             for team, f in self.flags.items():
                 fx, fy = int(mx0 + f.x / WORLD * mm), int(my0 + f.y / WORLD * mm)
                 pygame.draw.circle(surface, GOLD if (self.tick // 12) % 2 == 0 else TEAM_COLORS[team], (fx, fy), 5, 2)
+        if self.mega is not None:
+            spot = (int(mx0 + self.mega.x / WORLD * mm), int(my0 + self.mega.y / WORLD * mm))
+            pygame.draw.rect(surface, GOLD, (spot[0] - 4, spot[1] - 4, 8, 8))
+            pygame.draw.circle(surface, GOLD, spot, 7 + self.tick // 10 % 5, 1)
         pygame.draw.rect(surface, (200, 200, 200), (mx0, my0, mm, mm), 2)
 
         # Victory overlay
@@ -1322,7 +1737,7 @@ class Game:
                 (f"{self.winner.upper()} TEAM WINS!", font_big, wcol, 195),
                 (f"Final Score:  RED {self.team_score['red']}  -  {self.team_score['blue']} BLUE", font_med, WHITE, 285),
                 (f"MVP: {mvp.name}  ({mvp.score} pts, {mvp.kills} kills)", font_med, GOLD, 335),
-                ("Press ENTER for rematch   |   ESC for main menu", font_small, DIM, 415),
+                ("Press ENTER for rematch   |   ESC for main menu" if p.pid == 1 else "The host can start a rematch   |   ESC to leave", font_small, DIM, 415),
             ):
                 img = font.render(text, True, col)
                 surface.blit(img, (WIDTH // 2 - img.get_width() // 2, y))
@@ -1333,7 +1748,7 @@ class Game:
             next_lv, _, next_pts = level_from_xp(int(p.total_xp * RESPAWN_XP_KEEP))
             for text, font, col, y in (
                 ("SHOT DOWN!", font_big, (255, 90, 70), 200),
-                (f"by {self.shot_by}", font_med, WHITE, 275),
+                (f"by {p.last_hit_by.name if p.last_hit_by else 'someone'}", font_med, WHITE, 275),
                 (f"Score {p.score}   -   Level {p.level}   -   Kills {p.kills}", font_med, GOLD, 325),
                 (f"Press ENTER to respawn at Lv {next_lv} ({next_pts} upgrade pts kept)", font_small, CYAN, 390),
                 ("Press ESC for main menu", font_tiny, DIM, 430),
@@ -1343,307 +1758,298 @@ class Game:
 
 
 # ---------------------------------------------------------------------------
-# WebSocket Multiplayer Client (Browser window.WebSocket + Desktop websockets)
+# Online play: the host's game runs the match, guests send their controls and draw what comes back.
+# copper_net carries the messages (see docs/MULTIPLAYER.md). Only numbers are sent, never text.
 # ---------------------------------------------------------------------------
-# Pygbag can't construct a JS WebSocket or take its callbacks from Python, so a few lines of JS own the
-# socket and queue its events; NetClient.poll() drains that queue once per frame.
-WEB_SOCKET_JS = """
-window.rotorNet = window.rotorNet || {
-    ws: null, inbox: [],
-    open(url) {
-        this.close();
-        const ws = new WebSocket(url), put = (k, v) => { if (this.ws === ws) this.inbox.push(k + v); };
-        this.ws = ws;
-        ws.onopen = () => put("O", "");
-        ws.onmessage = (e) => put("M", e.data);
-        ws.onclose = () => put("C", "");
-    },
-    send(text) { if (this.ws && this.ws.readyState === 1) this.ws.send(text); },
-    next() { return this.inbox.length ? this.inbox.shift() : ""; },
-    close() { const ws = this.ws; this.ws = null; this.inbox = []; if (ws) ws.close(); }
-};
-"""
+class Controls:
+    """What a guest is doing. Single presses are sent as counts, so none gets lost."""
+
+    def __init__(self):
+        self.missiles = self.flares = self.respawns = self.frame = 0
+        self.upgrades = [0] * len(UPGRADES)
+
+    def message(self, move, aim, shoot):
+        self.frame = (self.frame + 1) % 100000
+        return {"m": move, "a": round(aim, 2), "s": int(shoot), "n": self.frame,
+                "p": [self.missiles, self.flares, self.respawns, *self.upgrades]}
 
 
-class NetClient:
-    """Thin async WebSocket client matching the Rotor Rumble relay server protocol."""
+class GuestInput:
+    """Host side: turns one guest's messages into game input, trusting nothing."""
 
-    def __init__(self, url=SERVER_URL):
-        self.url = url
-        self.connected = False
-        self.status = ""
-        self.lobby_code = ""
-        self.is_host = False
-        self.player_id = None
-        self.lobby_players = []
-        self.lobby_mode = "ffa"
-        self.in_match = False
-        self.state = None          # latest authoritative snapshot from server
-        self._ws = None
-        self._send_q = []
-        self._task = None
+    def __init__(self):
+        self.seen = [0] * (3 + len(UPGRADES))
+        self.frame, self.quiet = None, 0
 
-    def connect(self, action, mode="ffa", code="", name="Pilot"):
-        self.close()
-        self.lobby_code, self.lobby_players, self.is_host, self.player_id = "", [], False, None
-        self.lobby_mode = mode
-        self.status = "Connecting to server..."
-        self._pending_hello = {"type": action, "mode": mode, "code": code.upper(), "name": name}
-        if sys.platform == "emscripten":
-            try:
-                import platform as _pf
-                _pf.window.eval(WEB_SOCKET_JS)
-                self._ws = _pf.window.rotorNet
-                self._ws.open(self.url)
-            except Exception as exc:
-                self._ws = None
-                self.status = f"WebSocket unavailable: {exc}"
-        else:
-            self._task = asyncio.create_task(self._desktop_loop())
+    def read(self, data):
+        num = copper_net.number
+        inp = {"move": (0, 0), "aim": None, "shoot": False, "missile": False, "flare": False, "respawn": False, "upgrades": []}
+        frame = num(data.get("n"), 0, 100000, 0)
+        self.quiet = self.quiet + 1 if frame == self.frame else 0
+        self.frame = frame
+        presses = data.get("p")
+        if isinstance(presses, list) and len(presses) == len(self.seen):
+            presses = [int(num(p, 0, 1000000, old)) for p, old in zip(presses, self.seen)]
+            fresh = [max(0, p - old) for p, old in zip(presses, self.seen)]
+            self.seen = presses
+            inp["missile"], inp["flare"], inp["respawn"] = (n > 0 for n in fresh[:3])
+            for i, n in enumerate(fresh[3:]):
+                inp["upgrades"] += [i] * min(n, 8)
+        if self.quiet < 60:                            # a guest who went silent just hovers
+            move = data.get("m")
+            if isinstance(move, list) and len(move) == 2:
+                inp["move"] = tuple(num(v, -1, 1) for v in move)
+            inp["aim"] = num(data.get("a"), -10, 10)
+            inp["shoot"] = data.get("s") == 1
+        return inp
 
-    def poll(self):
-        """Website only: handle everything the socket received since the last frame."""
-        if sys.platform != "emscripten":
-            return
-        while self._ws is not None:
-            event = str(self._ws.next() or "")
-            if not event:
-                return
-            if event[0] == "O":
-                self.connected = True
-                self.status = "Connected!"
-                self.send(self._pending_hello)
-            elif event[0] == "M":
-                self._handle_msg(event[1:])
+
+def make_snapshot(game, match_number, guests):
+    """Everything the guests need to draw this moment. Small things far from every guest are left out."""
+    index = {id(c): i for i, c in enumerate(game.copters)}
+    who = lambda c: index.get(id(c), -1)
+    eyes = [(c.x, c.y) for c in game.copters if c.pid in guests]
+
+    def seen(things, most):
+        found = [o for o in things if any(abs(o.x - x) < 720 and abs(o.y - y) < 560 for x, y in eyes)]
+        return found[-most:]
+
+    copters = [[c.pid, c.name_id, TEAMS.index(c.team), int(c.x), int(c.y), int(c.vx * 10), int(c.vy * 10), int(c.heading * 100) % 628,
+                math.ceil(c.hp), c.level, int(c.xp), c.points, int(c.score), c.kills, int(c.alive), c.shield, c.flash,
+                int("".join(str(c.ups[u[0]]) for u in UPGRADES)), c.flare_cd, c.missile_cd, int(c.total_xp), who(c.last_hit_by)]
+               for c in game.copters]
+    return {
+        "g": match_number, "m": MODE_IDS.index(game.mode), "t": game.tick, "c": copters,
+        "b": [[int(b.x), int(b.y), int(b.angle * 100) % 628, who(b.owner)] for b in seen(game.bullets, 150)],
+        "i": [[int(m.x), int(m.y), int(m.angle * 100) % 628] for m in seen(game.missiles, 30)],
+        "f": [[int(f.x), int(f.y)] for f in seen(game.flares, 40)],
+        "o": [[int(o.x), int(o.y), o.value] for o in seen(game.orbs, 120)],
+        "k": [[int(k.x), int(k.y)] for k in seen(game.crates, 42)],
+        "x": [[int(v) for v in b] for b in game.booms[-20:]],
+        "s": [game.team_score["red"], game.team_score["blue"]], "w": TEAMS.index(game.winner),
+        "l": [[FLAG_STATES.index(f.state), int(f.x), int(f.y), who(f.carrier)] for f in game.flags.values()],
+        "e": [[EVENTS.index(kind), who(a), who(b), TEAMS.index(team), timer] for kind, a, b, team, timer in game.feed],
+        "M": [int(game.mega.x), int(game.mega.y), max(0, int(game.mega.hp)), game.mega.fall] if game.mega else 0,
+    }
+
+
+class RemoteGame(Game):
+    """A guest's copy of the match. It is drawn like any other game, but the host decides what happens."""
+
+    def __init__(self, room):
+        self.room = room
+        self.match_number = None
+        self.last = None
+        self.map = make_map()
+        self.name_of = room.name
+        self.clear()
+
+    def clear(self):
+        self.mode, self.tick, self.cam = "ffa", 0, (0, 0)
+        self.team_score, self.winner, self.flags = {"red": 0, "blue": 0}, None, {}
+        self.copters, self.player, self.mega = [], None, None
+        self.bullets, self.missiles, self.flares = [], [], []
+        self.orbs, self.booms, self.smoke, self.crates, self.feed = [], [], [], [], []
+
+    def read(self, data):
+        """Check a snapshot completely before using any of it. Returns False if it is broken."""
+        def ints(rows, limits, most):
+            if not isinstance(rows, list) or len(rows) > most:
+                raise ValueError
+            out = []
+            for row in rows:
+                if not isinstance(row, list) or len(row) != len(limits):
+                    raise ValueError
+                out.append([int(copper_net.number(v, lo, hi)) for v, (lo, hi) in zip(row, limits)])
+            return out
+        big, place, turn, cd = (0, 10 ** 7), (0, WORLD), (0, 628), (0, 1000)
+        try:
+            rows = ints(data["c"], [(0, 9), (0, len(NAMES) - 1), (0, 2), place, place, (-200, 200), (-200, 200), turn, (0, 1000), (1, 999),
+                                    big, (0, 999), big, big, (0, 1), cd, (0, 10), big, cd, cd, big, (-1, 20)], 20)
+            one = (-1, len(rows) - 1)
+            got = {
+                "bullets": ints(data["b"], [place, place, turn, (0, len(rows) - 1)], 150),
+                "missiles": ints(data["i"], [place, place, turn], 30), "flares": ints(data["f"], [place, place], 40),
+                "orbs": ints(data["o"], [place, place, (1, 99)], 120), "crates": ints(data["k"], [place, place], 42),
+                "booms": ints(data["x"], [place, place, (0, 30), (0, 200)], 20),
+                "flags": ints(data["l"], [(0, 2), place, place, one], 2),
+                "feed": ints(data["e"], [(0, len(EVENTS) - 1), one, one, (0, 2), (0, 600)], 6),
+                "mega": ints([data["M"]], [place, place, (0, MegaCrate.HP), (0, MegaCrate.FALL)], 1) if data["M"] else [],
+                "score": ints([data["s"]], [(0, 999), (0, 999)], 1)[0],
+            }
+            mode = MODE_IDS[int(copper_net.number(data["m"], 0, len(MODES) - 1))]
+            winner = TEAMS[int(copper_net.number(data["w"], 0, 2))]
+            number, tick = int(copper_net.number(data["g"], 0, 10 ** 6)), int(copper_net.number(data["t"], 0, 10 ** 9))
+            if not any(row[0] == self.room.my_id for row in rows) or (mode == "ctf") != (len(got["flags"]) == 2):
+                return False
+        except (KeyError, TypeError, ValueError):
+            return False
+
+        if number != self.match_number or len(rows) != len(self.copters):      # a new match
+            self.clear()
+            self.match_number = number
+            self.copters = [Copter("", COLORS[i % len(COLORS)]) for i in range(len(rows))]
+            for c in self.copters:
+                c.fresh = True
+        self.mode, self.tick, self.winner = mode, tick, winner
+        self.team_score = {"red": got["score"][0], "blue": got["score"][1]}
+        for i, (c, row) in enumerate(zip(self.copters, rows)):
+            (c.pid, c.name_id, team, x, y, vx, vy, heading, c.hp, c.level, c.xp, c.points, c.score, c.kills, alive, c.shield, c.flash,
+             ups, c.flare_cd, c.missile_cd, c.total_xp, by) = row
+            c.is_player, c.is_me, c.team = c.pid > 0, c.pid == self.room.my_id, TEAMS[team]
+            c.color = PLAYER_COLOR if c.is_me else COLORS[i % len(COLORS)]
+            c.name = self.name_of(c.pid) if c.pid else NAMES[c.name_id]
+            c.ups = {u[0]: min(u[3], int(n)) for u, n in zip(UPGRADES, str(ups).zfill(len(UPGRADES))[-len(UPGRADES):])}
+            came_back = alive and not c.alive
+            c.alive = bool(alive)
+            c.last_hit_by = self.copters[by] if 0 <= by < len(self.copters) else None
+            if c.fresh or came_back or math.hypot(x - c.x, y - c.y) > 260:
+                c.x, c.y, c.vx, c.vy = x, y, vx / 10, vy / 10
+                c.heading = c.aim = heading / 100
+                c.fresh = False
+            c.host_x, c.host_y, c.host_heading = x, y, heading / 100
+            if c.is_me:
+                self.player = c
+                c.x += (x - c.x) * 0.12                    # we fly ahead of the host a little: drift back gently
+                c.y += (y - c.y) * 0.12
             else:
-                self.status = "Disconnected from server" if self.connected else "Could not reach the server"
-                self.connected = self.in_match = False
-                self._ws = None
+                c.vx, c.vy = vx / 10, vy / 10
+        self.bullets = [Bullet(x, y, a / 100, 0, self.copters[o]) for x, y, a, o in got["bullets"]]
+        self.missiles = [Missile(x, y, a / 100, 0, None) for x, y, a in got["missiles"]]
+        self.flares = [Flare(x, y, 0, 0, None) for x, y in got["flares"]]
+        self.orbs = [Orb(x, y, v, scatter=0) for x, y, v in got["orbs"]]
+        for o in self.orbs:
+            o.t = tick * 0.1 + o.x
+        self.crates = [Crate(x, y) for x, y in got["crates"]]
+        self.booms = got["booms"]
+        self.feed = [[EVENTS[kind], self.at(a), self.at(b), TEAMS[team], timer] for kind, a, b, team, timer in got["feed"]]
+        self.flags = {}
+        for team, (state, x, y, carrier) in zip(("red", "blue"), got["flags"]):
+            f = self.flags[team] = Flag(team, x, y)
+            f.state, f.carrier = FLAG_STATES[state], self.at(carrier)
+        self.mega = None
+        if got["mega"]:
+            x, y, hp, fall = got["mega"][0]
+            self.mega = MegaCrate(x, y)
+            self.mega.hp, self.mega.fall = hp, fall
+        return True
 
-    async def _desktop_loop(self):
-        try:
-            import websockets
-        except ImportError:
-            self.status = "Install 'websockets' (pip install websockets) for desktop multiplayer"
+    def at(self, i):
+        return self.copters[i] if 0 <= i < len(self.copters) else None
+
+    def update(self, inp):
+        """Called every frame: use a new snapshot if there is one, otherwise keep everything moving."""
+        data = self.room.state()
+        if data is not None and data is not self.last:
+            self.last = data
+            self.read(data)
+        elif self.room.quiet_seconds < 0.5 and self.winner is None:
+            for b in self.bullets:
+                b.x += b.vx
+                b.y += b.vy
+            for m in self.missiles:
+                m.x += math.cos(m.angle) * 9.2
+                m.y += math.sin(m.angle) * 9.2
+            for b in self.booms:
+                b[2] += 1
+            self.booms = [b for b in self.booms if b[2] < 30]
+            if self.mega:
+                self.mega.update()
+        me = self.player
+        if me is None:
             return
-        try:
-            async with websockets.connect(self.url) as ws:
-                self._ws = ws
-                self.connected = True
-                self.status = "Connected!"
-                await ws.send(json.dumps(self._pending_hello))
-
-                async def _sender():
-                    while self.connected:
-                        while self._send_q:
-                            await ws.send(self._send_q.pop(0))
-                        await asyncio.sleep(0.016)
-
-                sender_task = asyncio.create_task(_sender())
-                try:
-                    async for raw in ws:
-                        self._handle_msg(raw)
-                finally:
-                    sender_task.cancel()
-                if self._ws is ws:
-                    self.status = "Disconnected from server"
-                    self.connected = self.in_match = False
-        except Exception as exc:
-            self.status = f"Server unreachable: {exc}"
-            self.connected = self.in_match = False
-
-    def send(self, payload):
-        if not self.connected or self._ws is None:
-            return
-        raw = json.dumps(payload)
-        if sys.platform == "emscripten":
-            try:
-                self._ws.send(raw)
-            except Exception:
-                pass
-        else:
-            self._send_q.append(raw)
-
-    def _handle_msg(self, raw):
-        try:
-            msg = json.loads(raw)
-        except Exception:
-            return
-        t = msg.get("type")
-        if t == "lobby":
-            self.lobby_code = msg.get("code", "")
-            self.is_host = bool(msg.get("is_host", False))
-            self.player_id = msg.get("player_id", self.player_id)
-            self.lobby_players = msg.get("players", [])
-            self.lobby_mode = msg.get("mode", self.lobby_mode)
-            self.status = f"Lobby {self.lobby_code} ready"
-        elif t == "start":
-            self.in_match = True
-            self.lobby_mode = msg.get("mode", self.lobby_mode)
-        elif t == "state":
-            self.state = msg
-        elif t == "error":
-            self.status = msg.get("message", "Server error")
-
-    def close(self):
-        self.connected = False
-        self.in_match = False
-        self.state = None
-        self.status = ""
-        self._send_q.clear()
-        if self._task is not None:
-            self._task.cancel()
-            self._task = None
-        ws, self._ws = self._ws, None
-        if ws is not None and sys.platform == "emscripten":
-            try:
-                ws.close()
-            except Exception:
-                pass
+        self.tick += 1
+        for c in self.copters:
+            if not c.is_me:
+                c.x += c.vx
+                c.y += c.vy
+                c.host_x += c.vx
+                c.host_y += c.vy
+                c.x += (c.host_x - c.x) * 0.15             # glide to where the host says it is
+                c.y += (c.host_y - c.y) * 0.15
+                c.heading += angle_diff(c.host_heading, c.heading) * 0.3
+                c.rotor += 0.55
+        if me.alive and self.winner is None:
+            me.aim = inp["aim"]
+            me.fly(*inp["move"], self.map["solid_rects"])
+        self.smoke += [[m.x, m.y, 28] for m in self.missiles]
+        for s in self.smoke:
+            s[2] -= 1
+        self.smoke = [s for s in self.smoke if s[2] > 0]
+        for f in self.flags.values():
+            if f.carrier is not None:
+                f.x, f.y = f.carrier.x, f.carrier.y
+        self.follow_player()
 
 
-def draw_multiplayer_state(surface, mp_map, net, tick):
-    """Render an authoritative state snapshot sent by the relay server."""
-    st = net.state
-    if not st:
-        surface.fill((22, 34, 28))
-        img = font_med.render("Syncing match state...", True, GOLD)
-        surface.blit(img, (WIDTH // 2 - img.get_width() // 2, HEIGHT // 2))
-        return (0, 0)
+class HostedMatch:
+    """The host's side of an online room: runs the matches and sends them out."""
 
-    copters = st.get("copters", [])
-    me = next((c for c in copters if c["id"] == net.player_id), copters[0] if copters else None)
-    px, py = (me["x"], me["y"]) if me else (WORLD // 2, WORLD // 2)
-    cam = (clamp(px - WIDTH / 2, -100, WORLD - WIDTH + 100), clamp(py - HEIGHT / 2, -100, WORLD - HEIGHT + 100))
-    cx, cy = cam
+    def __init__(self, room, mode):
+        self.room = room
+        self.guests = {p["id"]: GuestInput() for p in room.players if p["id"] != 1}
+        self.number = 0
+        self.mode = mode
+        self.rematch()
 
-    draw_map_ground(surface, mp_map, cx, cy, net.lobby_mode)
-    for o in st.get("orbs", []):
-        sx, sy = int(o[0] - cx), int(o[1] - cy)
-        if -15 < sx < WIDTH + 15 and -15 < sy < HEIGHT + 15:
-            pygame.draw.circle(surface, CYAN, (sx, sy), 7)
-    for f in st.get("flares", []):
-        pygame.draw.circle(surface, (255, 230, 140), (int(f[0] - cx), int(f[1] - cy)), 5)
-    for b in st.get("bullets", []):
-        pygame.draw.circle(surface, WHITE, (int(b[0] - cx), int(b[1] - cy)), 3)
-    for m in st.get("missiles", []):
-        pygame.draw.circle(surface, (255, 90, 65), (int(m[0] - cx), int(m[1] - cy)), 5)
-    for c in copters:
-        if not c.get("alive", True):
-            continue
-        sx, sy = c["x"] - cx, c["y"] - cy
-        if -80 < sx < WIDTH + 80 and -80 < sy < HEIGHT + 80:
-            col = TEAM_COLORS[c["team"]] if c.get("team") else tuple(c.get("color", PLAYER_COLOR))
-            h = c["aim"]
-            fx, fy = math.cos(h), math.sin(h)
-            pxv, pyv = -fy, fx
-            body = [
-                (sx + fx * 24, sy + fy * 24),
-                (sx + fx * 8 + pxv * 14, sy + fy * 8 + pyv * 14),
-                (sx - fx * 16 + pxv * 10, sy - fy * 16 + pyv * 10),
-                (sx - fx * 16 - pxv * 10, sy - fy * 16 - pyv * 10),
-                (sx + fx * 8 - pxv * 14, sy + fy * 8 - pyv * 14),
-            ]
-            pygame.draw.polygon(surface, col, body)
-            lbl = font_tiny.render(f"{c['name']} Lv {c.get('lv', 1)}", True, WHITE)
-            surface.blit(lbl, (sx - lbl.get_width() // 2, sy - 42))
-    draw_map_canopy(surface, mp_map, cx, cy)
-    tag = font_small.render(f"LOBBY {net.lobby_code}  |  ESC to leave", True, GOLD)
-    surface.blit(tag, (14, 14))
-    return cam
+    def rematch(self):
+        self.number += 1
+        self.game = Game(self.mode, [1, *self.guests], self.room.name)
+
+    def update(self, inp):
+        here = {p["id"] for p in self.room.players}
+        for pid in [p for p in self.guests if p not in here]:
+            del self.guests[pid]
+            self.game.hand_to_bot(pid)
+        sent = self.room.inputs()
+        inputs = {pid: guest.read(sent[pid]) for pid, guest in self.guests.items() if pid in sent}
+        inputs[1] = inp
+        self.game.update(inputs)
+        if self.game.tick % 3 == 0 or self.game.winner:
+            self.room.send(make_snapshot(self.game, self.number, self.guests))
 
 
 # ---------------------------------------------------------------------------
-# Menus (Title, Join Code Entry, Lobby Waiting Room)
+# Title screen and main loop (Copper Cloud / Pygbag compatible)
 # ---------------------------------------------------------------------------
-def draw_title(surface, t, mode_idx, ui_state, code_input, net_status):
+def mode_pill(i):
+    return pygame.Rect(WIDTH // 2 - 330 + i * 225, 155, 210, 44)
+
+
+def draw_title(surface, t, mode_idx, message):
     surface.fill((26, 52, 36))
     for i in range(12):
         a = t * 0.05 + i * math.pi / 6
         pygame.draw.line(surface, (34, 68, 46), (WIDTH // 2, 230),
                          (WIDTH // 2 + math.cos(a) * 750, 230 + math.sin(a) * 750), 28)
-
     title = font_big.render("ROTOR RUMBLE", True, WHITE)
     surface.blit(title, (WIDTH // 2 - title.get_width() // 2, 58))
-
-    # Mode selector pills
     for i, (_, mname, _) in enumerate(MODES):
-        rx = WIDTH // 2 - 330 + i * 225
-        rect = pygame.Rect(rx, 155, 210, 44)
-        sel = i == mode_idx
+        rect, sel = mode_pill(i), i == mode_idx
         pygame.draw.rect(surface, (46, 108, 72) if sel else (22, 34, 28), rect, border_radius=8)
         pygame.draw.rect(surface, GOLD if sel else (80, 100, 90), rect, 2, border_radius=8)
         img = font_small.render(f"{i + 1}. {mname}", True, GOLD if sel else DIM)
         surface.blit(img, (rect.centerx - img.get_width() // 2, rect.centery - img.get_height() // 2))
-
-    desc = font_small.render(MODES[mode_idx][2], True, CYAN)
-    surface.blit(desc, (WIDTH // 2 - desc.get_width() // 2, 215))
-
-    if ui_state == "title":
-        lines = [
-            ("Press ENTER  —  Play Solo vs Bots", font_med, GOLD, 290),
-            ("WASD fly   |   Mouse aim   |   Click shoot   |   SHIFT flares   |   SPACE missile   |   1-7 upgrades", font_tiny, DIM, 520),
-            ("Switch mode: 1 / 2 / 3 or Left / Right arrows", font_tiny, DIM, 550),
-        ]
-        if SERVER_URL:
-            lines += [
-                ("Press C  —  Create Multiplayer Lobby", font_small, WHITE, 355),
-                ("Press J  —  Join Lobby with 4-Letter Code", font_small, WHITE, 390),
-            ]
-    elif ui_state == "join":
-        lines = [
-            ("ENTER 4-LETTER LOBBY CODE:", font_med, GOLD, 285),
-            (code_input.ljust(4, "_"), font_big, WHITE, 335),
-            ("Press ENTER to join   |   ESC to cancel", font_small, DIM, 425),
-        ]
-    else:
-        lines = []
-
-    for text, font, col, y in lines:
-        img = font.render(text, True, col)
-        surface.blit(img, (WIDTH // 2 - img.get_width() // 2, y))
-
-    if net_status:
-        st = font_small.render(net_status, True, (255, 190, 120))
-        surface.blit(st, (WIDTH // 2 - st.get_width() // 2, 600))
-
-
-def draw_lobby(surface, net):
-    surface.fill((22, 36, 30))
     lines = [
-        (f"LOBBY CODE:  {net.lobby_code or '----'}", font_big, GOLD, 110),
-        (f"Mode: {net.lobby_mode.upper()}   |   Players connected: {len(net.lobby_players)}", font_med, CYAN, 195),
+        (MODES[mode_idx][2], font_small, CYAN, 215),
+        ("Press ENTER  -  Play solo against bots", font_med, GOLD, 290),
+        ("WASD fly   |   Mouse aim   |   Click shoot   |   SHIFT flares   |   SPACE missile   |   1-7 upgrades", font_tiny, DIM, 520),
+        ("Switch mode: 1 / 2 / 3 or Left / Right arrows", font_tiny, DIM, 550),
+        (message, font_small, (255, 190, 120), 600),
     ]
+    if copper_net is not None:
+        lines += [("Press O  -  Play online with up to 3 friends", font_med, WHITE, 345),
+                  ("Friends share a 4-letter code, and bots fill the empty places. The host picks the mode.", font_tiny, DIM, 392)]
     for text, font, col, y in lines:
         img = font.render(text, True, col)
         surface.blit(img, (WIDTH // 2 - img.get_width() // 2, y))
 
-    for i, pl in enumerate(net.lobby_players[:10]):
-        txt = f"{pl.get('name', 'Pilot')}  ({pl.get('team', 'FFA')})"
-        img = font_small.render(txt, True, WHITE)
-        surface.blit(img, (WIDTH // 2 - img.get_width() // 2, 260 + i * 26))
 
-    hint = "Press ENTER to launch match (Host)" if net.is_host else "Waiting for host to start..."
-    h_img = font_med.render(hint, True, GOLD if net.is_host else DIM)
-    surface.blit(h_img, (WIDTH // 2 - h_img.get_width() // 2, 535))
-    esc = font_tiny.render("Press ESC to leave lobby", True, DIM)
-    surface.blit(esc, (WIDTH // 2 - esc.get_width() // 2, 585))
-    if net.status:
-        st = font_small.render(net.status, True, (255, 190, 120))
-        surface.blit(st, (WIDTH // 2 - st.get_width() // 2, 620))
-
-
-# ---------------------------------------------------------------------------
-# Main async loop (Copper Cloud / Pygbag compatible)
-# ---------------------------------------------------------------------------
 async def main():
-    ui_state = "title"        # "title", "join", "lobby", "solo", "multiplayer"
+    ui_state = "title"        # "title", "lobby", "solo", "host" or "guest"
     mode_idx = 0
-    code_input = ""
-    game = None
-    net = NetClient(SERVER_URL)
-    mp_map = make_map()
-    mp_cam = (0, 0)
+    message = ""              # why the last online match ended
+    game = lobby = room = match = controls = None
     t = 0
     upgrade_keys = [pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5, pygame.K_6, pygame.K_7]
 
@@ -1652,138 +2058,104 @@ async def main():
         await asyncio.sleep(0)
         clock.tick(FPS)
         t += 1
-        ups, missile, flare = [], False, False
-        net.poll()
+        ups, missile, flare, enter, leave = [], False, False, False, False
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
+            elif ui_state == "lobby":
+                lobby.handle(event)
+            elif event.type == pygame.KEYDOWN and ui_state == "title":
+                if event.key == pygame.K_LEFT:
+                    mode_idx = (mode_idx - 1) % len(MODES)
+                elif event.key == pygame.K_RIGHT:
+                    mode_idx = (mode_idx + 1) % len(MODES)
+                elif event.key in (pygame.K_1, pygame.K_2, pygame.K_3):
+                    mode_idx = event.key - pygame.K_1
+                elif event.key == pygame.K_RETURN:
+                    game, message, ui_state = Game(MODE_IDS[mode_idx]), "", "solo"
+                elif event.key == pygame.K_o and copper_net is not None:
+                    lobby = copper_net.Lobby("rotor-rumble", VERSION, max_players=4, title="ROTOR RUMBLE ONLINE")
+                    message, ui_state = "", "lobby"
+                elif event.key == pygame.K_ESCAPE and sys.platform != "emscripten":
+                    running = False
             elif event.type == pygame.KEYDOWN:
-                if ui_state == "title":
-                    if event.key == pygame.K_LEFT:
-                        mode_idx = (mode_idx - 1) % len(MODES)
-                    elif event.key == pygame.K_RIGHT:
-                        mode_idx = (mode_idx + 1) % len(MODES)
-                    elif event.key in (pygame.K_1, pygame.K_2, pygame.K_3):
-                        mode_idx = event.key - pygame.K_1
-                    elif event.key == pygame.K_RETURN:
-                        game = Game(mode=MODES[mode_idx][0])
-                        ui_state = "solo"
-                    elif event.key == pygame.K_c and SERVER_URL:
-                        net.connect("create", mode=MODES[mode_idx][0])
-                        ui_state = "lobby"
-                    elif event.key == pygame.K_j and SERVER_URL:
-                        code_input = ""
-                        ui_state = "join"
-                    elif event.key == pygame.K_ESCAPE and sys.platform != "emscripten":
-                        running = False
-
-                elif ui_state == "join":
-                    if event.key == pygame.K_ESCAPE:
-                        ui_state = "title"
-                    elif event.key == pygame.K_BACKSPACE:
-                        code_input = code_input[:-1]
-                    elif event.key == pygame.K_RETURN and len(code_input) == 4:
-                        net.connect("join", code=code_input)
-                        ui_state = "lobby"
-                    elif event.unicode.isascii() and event.unicode.isalpha() and len(code_input) < 4:
-                        code_input += event.unicode.upper()
-
-                elif ui_state == "lobby":
-                    if event.key == pygame.K_ESCAPE:
-                        net.close()
-                        ui_state = "title"
-                    elif event.key == pygame.K_RETURN and net.is_host:
-                        net.send({"type": "start"})
-
-                elif ui_state == "solo":
-                    if event.key == pygame.K_ESCAPE:
-                        game = None
-                        ui_state = "title"
-                    elif event.key == pygame.K_RETURN:
-                        if game.winner is not None:
-                            game = Game(mode=game.mode)
-                        elif not game.player.alive:
-                            game.respawn_player()
-                    elif event.key in upgrade_keys:
-                        ups.append(upgrade_keys.index(event.key))
-                    elif event.key == pygame.K_SPACE:
-                        missile = True
-                    elif event.key in (pygame.K_LSHIFT, pygame.K_RSHIFT):
-                        flare = True
-
-                elif ui_state == "multiplayer":
-                    if event.key == pygame.K_ESCAPE:
-                        net.close()
-                        ui_state = "title"
-                    elif event.key in upgrade_keys:
-                        ups.append(upgrade_keys.index(event.key))
-                    elif event.key == pygame.K_SPACE:
-                        missile = True
-                    elif event.key in (pygame.K_LSHIFT, pygame.K_RSHIFT):
-                        flare = True
-
+                if event.key == pygame.K_ESCAPE:
+                    leave = True
+                elif event.key == pygame.K_RETURN:
+                    enter = True
+                elif event.key in upgrade_keys:
+                    ups.append(upgrade_keys.index(event.key))
+                elif event.key == pygame.K_SPACE:
+                    missile = True
+                elif event.key in (pygame.K_LSHIFT, pygame.K_RSHIFT):
+                    flare = True
             elif event.type == pygame.MOUSEBUTTONDOWN:
                 if ui_state == "title" and event.button == 1:
-                    mx, my = event.pos
-                    for i in range(len(MODES)):
-                        rect = pygame.Rect(WIDTH // 2 - 330 + i * 225, 155, 210, 44)
-                        if rect.collidepoint(mx, my):
-                            mode_idx = i
-                elif ui_state in ("solo", "multiplayer") and event.button == 3:
+                    mode_idx = next((i for i in range(len(MODES)) if mode_pill(i).collidepoint(event.pos)), mode_idx)
+                elif event.button == 3:
                     missile = True
 
-        # Transition from lobby into match when server broadcasts "start"
-        if ui_state == "lobby" and net.in_match:
-            ui_state = "multiplayer"
-        elif ui_state == "multiplayer" and not net.in_match:
-            ui_state = "title"        # connection dropped; the title screen shows net.status
+        # Moving between screens
+        if ui_state == "lobby" and lobby.finished:
+            lobby, ui_state = None, "title"
+        elif ui_state == "lobby" and lobby.ready:
+            room, lobby = lobby.room, None
+            if room.is_host:
+                match, ui_state = HostedMatch(room, MODE_IDS[mode_idx]), "host"
+                game = match.game
+            else:
+                game, controls, ui_state = RemoteGame(room), Controls(), "guest"
+        elif ui_state in ("host", "guest") and room.closed:
+            message, leave = room.message, True
+        if leave:
+            if room is not None:
+                room.leave()
+            game = room = match = controls = None
+            ui_state = "title"
 
-        # Update & Render
-        if ui_state in ("title", "join"):
-            draw_title(screen, t, mode_idx, ui_state, code_input, net.status)
+        if ui_state == "title":
+            draw_title(screen, t, mode_idx, message)
         elif ui_state == "lobby":
-            draw_lobby(screen, net)
-        elif ui_state == "solo" and game is not None:
+            lobby.draw(screen)
+            if lobby.page == "choose" or (lobby.room and lobby.room.is_host):
+                img = font_small.render(("Mode: " if lobby.room else "Your room's mode: ") + MODES[mode_idx][1], True, CYAN)
+                screen.blit(img, (WIDTH // 2 - img.get_width() // 2, 143))
+        else:
             keys = pygame.key.get_pressed()
-            move = (
-                (keys[pygame.K_d] or keys[pygame.K_RIGHT]) - (keys[pygame.K_a] or keys[pygame.K_LEFT]),
-                (keys[pygame.K_s] or keys[pygame.K_DOWN]) - (keys[pygame.K_w] or keys[pygame.K_UP]),
-            )
+            me, (mx, my) = game.player, pygame.mouse.get_pos()
             inp = {
-                "move": move,
-                "aim": pygame.mouse.get_pos(),
-                "shoot": pygame.mouse.get_pressed()[0],
-                "missile": missile,
-                "flare": flare,
-                "upgrades": ups,
+                "move": (int(keys[pygame.K_d] or keys[pygame.K_RIGHT]) - int(keys[pygame.K_a] or keys[pygame.K_LEFT]),
+                         int(keys[pygame.K_s] or keys[pygame.K_DOWN]) - int(keys[pygame.K_w] or keys[pygame.K_UP])),
+                "aim": math.atan2(my + game.cam[1] - me.y, mx + game.cam[0] - me.x) if me else 0.0,
+                "shoot": bool(pygame.mouse.get_pressed()[0]),
+                "missile": missile, "flare": flare, "respawn": enter, "upgrades": ups,
             }
-            game.update(inp)
+            if ui_state == "guest":
+                controls.missiles += missile
+                controls.flares += flare
+                controls.respawns += enter
+                for i in ups:
+                    controls.upgrades[i] += 1
+                room.send(controls.message(inp["move"], inp["aim"], inp["shoot"]))
+                game.update(inp)
+            elif ui_state == "host":
+                if enter and game.winner is not None:
+                    match.rematch()
+                match.update(inp)
+                game = match.game
+            elif enter and game.winner is not None:
+                game = Game(game.mode)
+            else:
+                game.update({1: inp})
             game.draw(screen)
-        elif ui_state == "multiplayer":
-            keys = pygame.key.get_pressed()
-            move = [
-                int((keys[pygame.K_d] or keys[pygame.K_RIGHT]) - (keys[pygame.K_a] or keys[pygame.K_LEFT])),
-                int((keys[pygame.K_s] or keys[pygame.K_DOWN]) - (keys[pygame.K_w] or keys[pygame.K_UP])),
-            ]
-            mx, my = pygame.mouse.get_pos()
-            if t % 2 == 0 or missile or flare or ups:   # ~30 Hz input stream
-                net.send({
-                    "type": "input",
-                    "move": move,
-                    "aim_world": [mx + mp_cam[0], my + mp_cam[1]],
-                    "shoot": bool(pygame.mouse.get_pressed()[0]),
-                    "missile": missile,
-                    "flare": flare,
-                    "upgrades": ups,
-                })
-            mp_cam = draw_multiplayer_state(screen, mp_map, net, t)
-
         pygame.display.flip()
 
-    net.close()
+    if room is not None:
+        room.leave()
     pygame.quit()
     sys.exit()
 
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())
