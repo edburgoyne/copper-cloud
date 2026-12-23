@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import quote, unquote
 
 from assemble_site import SITE_FILES
+from engine_assets import STARTUP_FILE, STARTUP_PATCHES, load_lock
 from manifest_utils import load_manifest
 
 
@@ -26,7 +27,7 @@ def check_site(root=ROOT):
     for filename in (
         "styles.css", "site.js", "logo.svg", "favicon.svg", "game-placeholder.svg",
         "game-studio-sample.py", "game-studio-preview.svg", "supabase-config.js",
-        "supabase-client.js", "auth.js", "auth-ui.js", "guide-lessons.js", "project-store.js", "cloud-projects.js", "my-games.js", "studio-projects.js", "submissions.js", "submission-ui.js", "review-submissions.js",
+        "supabase-client.js", "auth.js", "auth-ui.js", "guide-lessons.js", "project-store.js", "cloud-projects.js", "my-games.js", "studio-projects.js", "submissions.js", "submission-ui.js", "submission-checklist.js", "review-submissions.js", "admin-publish.js", "admin-roles.js",
     ):
         if not (site / "site-assets" / filename).is_file():
             raise ValueError(f"Assembled site asset is missing: {filename}")
@@ -58,7 +59,7 @@ def check_site(root=ROOT):
 
     public_fields = (
         "title", "description", "category", "creator", "controls", "aspect_ratio",
-        "featured", "thumbnail_alt",
+        "featured", "thumbnail_alt", "version",
     )
     for manifest_game, public_game in zip(manifest_games, public_games):
         for field in public_fields:
@@ -80,7 +81,7 @@ def check_site(root=ROOT):
         page = (site / filename).read_text(encoding="utf-8")
         if "./site-assets/styles.css" not in page or "./site-assets/site.js" not in page:
             raise ValueError(f"Site page {filename!r} is missing shared frontend assets.")
-        if "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" not in page or './site-assets/auth-ui.js' not in page:
+        if "./site-assets/vendor/supabase-js-2.121.0.js" not in page or './site-assets/auth-ui.js' not in page:
             raise ValueError(f"Site page {filename!r} is missing shared authentication initialization.")
         if 'href="./create.html"' not in page:
             raise ValueError(f"Site page {filename!r} is missing the Create navigation link.")
@@ -148,12 +149,25 @@ def check_site(root=ROOT):
         raise ValueError("Game Studio host does not send edited source to its sandbox runtime.")
     if 'frame.setAttribute("sandbox", "allow-scripts")' not in host_source or '"allow-same-origin"' in host_source:
         raise ValueError("Public Game Studio host must retain an opaque-origin sandboxed iframe.")
-    for runtime_file in ("worker.mjs", "error-format.mjs", "pygame_bridge.py"):
+    for runtime_file in ("arcade-player.js", "worker.mjs", "error-format.mjs", "pygame_bridge.py", "studio_gl.py"):
         if not (runtime_dir / runtime_file).is_file():
             raise ValueError(f"Game Studio runtime dependency is missing: {runtime_file}")
 
+    if root == ROOT:
+        for item in load_lock():
+            staged = site / "engine" / item["path"]
+            if item["path"] == STARTUP_FILE:
+                complete = staged.is_file() and all(patched in staged.read_text(encoding="utf-8") for _line, patched in STARTUP_PATCHES)
+            else:
+                complete = staged.is_file() and staged.stat().st_size == item["size"]
+            if not complete:
+                raise ValueError(f"Engine file is missing from the site: {item['path']}")
+
     for entry in public_games:
         game_id = entry["id"]
+        built_page = site / "games" / "live_games" / game_id / "index.html"
+        if built_page.is_file() and "pygame-web.github.io" in built_page.read_text(encoding="utf-8"):
+            raise ValueError(f"Public game {game_id!r} still loads its engine from another site.")
         if entry.get("url") != f"./games/live_games/{game_id}/":
             raise ValueError(f"Public game {game_id!r} has an incorrect direct game URL.")
         if entry.get("page_url") != "./play.html?game=" + quote(game_id, safe=""):

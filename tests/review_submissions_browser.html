@@ -62,9 +62,19 @@
     const output = document.querySelector("#results"), results = [], fake = window.__reviewFake;
     const assert = (ok, label) => { if (!ok) throw new Error(label); results.push(`PASS ${label}`); };
     const waitFor = async (test, label) => { const end = Date.now() + 5000; while (Date.now() < end) { if (await test()) return; await new Promise((r) => setTimeout(r, 20)); } throw new Error(`Timed out: ${label}`); };
-    const dialog = () => document.querySelector("#review-detail-dialog");
+    const dialog = () => document.querySelector("#review-detail");
     const signIn = (id) => { fake.session = { user: { id } }; for (const callback of fake.listeners) callback("SIGNED_IN", fake.session); };
-    const openCard = (listSelector, id) => document.querySelector(`${listSelector} .review-card[data-submission-id="${id}"] .review-card-trigger`).click();
+    // Cards open the review in a new tab, so follow the link's address in this one.
+    const openCard = async (listSelector, id) => {
+      const link = document.querySelector(`${listSelector} .review-card[data-submission-id="${id}"] a.review-card-trigger`);
+      assert(link.target === "_blank" && new URL(link.href).searchParams.get("submission") === id, `card ${id} links to its review in a new tab`);
+      const user = fake.session.user.id, address = location.href;
+      history.replaceState(null, "", new URL(link.href).search);
+      signIn(null);
+      signIn(user);
+      await waitFor(() => !dialog().hidden, `review ${id}`);
+      history.replaceState(null, "", address);
+    };
     const withConfirm = (fn) => { const original = window.confirm; window.confirm = () => true; try { fn(); } finally { window.confirm = original; } };
     try {
       // Exercise the actual Admin page markup with the mocked backend below.
@@ -84,8 +94,8 @@
       assert(document.querySelector("#review-list .review-card-creator").textContent === "By PixelPilot", "creator username comes from the reviewer-only RPC");
       assert(!fake.calls.some((call) => call.name === "get_submission_creator_usernames" && call.args.p_user_ids.length !== 1), "username lookup sends distinct submitter IDs");
       assert(document.querySelector("#review-approved-section").hidden && !document.querySelector("#review-approved-list .review-card"), "admin does not see the Approved section");
-      openCard("#review-list", "submission-1");
-      await waitFor(() => dialog()?.open, "admin detail dialog");
+      await openCard("#review-list", "submission-1");
+      await waitFor(() => !dialog().hidden, "admin detail dialog");
       assert(dialog().querySelector(".review-code").textContent === "print('safe source')" && !dialog().querySelector(".review-code").isContentEditable, "submission source is rendered read-only");
       const adminValues = [...dialog().querySelectorAll("button[type=submit]")].map((b) => b.value).sort().join(",");
       assert(adminValues === "approve,reject" && !dialog().textContent.includes("Approve game") && !dialog().textContent.includes("Request changes"), "admin can only recommend approval or rejection");
@@ -99,7 +109,7 @@
       // Super Admin: history, request changes via decide_submission, then approve.
       signIn("super-1");
       await waitFor(() => document.querySelector("#review-list .review-card") && document.querySelector("#review-approved-list .review-card"), "super-admin queue and approved section");
-      assert(document.querySelectorAll('.admin-tabs [role="tab"]:not([hidden])').length === 3, "Super Admin sees all three tabs");
+      assert(document.querySelectorAll('.admin-tabs [role="tab"]:not([hidden])').length === 4, "Super Admin sees all four tabs");
       document.querySelector("#admin-tab-messages").click();
       assert(!document.querySelector("#admin-messages").hidden && document.querySelector("#review-content").hidden, "message tab shows coming-soon panel and hides submissions");
       document.querySelector("#admin-tab-messages").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
@@ -107,8 +117,8 @@
       document.querySelector("#admin-tab-roles").dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
       assert(document.activeElement.id === "admin-tab-submissions" && !document.querySelector("#review-content").hidden && document.querySelector("#admin-roles").hidden, "Home returns focus and selection to submissions");
       assert(document.querySelectorAll('.admin-tabs [aria-selected="true"]').length === 1, "exactly one tab is selected");
-      openCard("#review-list", "submission-1");
-      await waitFor(() => dialog()?.open && dialog().querySelector(".review-history"), "super-admin history");
+      await openCard("#review-list", "submission-1");
+      await waitFor(() => !dialog().hidden && dialog().querySelector(".review-history"), "super-admin history");
       assert(dialog().textContent.includes("Looks good.") && dialog().textContent.includes("Admin recommended approval"), "super-admin sees internal recommendation history");
       assert(!dialog().querySelector('button[value="approve"]:not(.review-final-form button)'), "super-admin UI has no recommendation controls");
       assert(dialog().querySelector(".review-final-form").hidden && !dialog().querySelector(".review-recommendation-form").hidden, "only one super-admin workflow is visible at a time");
@@ -116,7 +126,7 @@
       dialog().querySelector('button[value="request_changes"]').click();
       await waitFor(() => fake.calls.some((call) => call.name === "decide_submission" && call.args.p_decision === "request_changes"), "super-admin request changes RPC");
       assert(fake.calls.find((call) => call.args?.p_decision === "request_changes").args.p_feedback === "Please add a clearer start screen." && !fake.calls.some((call) => call.name === "review_submission" && call.args.p_recommendation === "request_changes"), "super-admin change requests are official decisions, not recommendations");
-      await waitFor(() => dialog()?.open && dialog().querySelector(".review-final-form"), "refreshed super-admin dialog");
+      await waitFor(() => !dialog().hidden && dialog().querySelector(".review-final-form"), "refreshed super-admin dialog");
       const decisionRadio = dialog().querySelector('input[value="decision"]');
       decisionRadio.checked = true; decisionRadio.dispatchEvent(new Event("change"));
       assert(!dialog().querySelector(".review-final-form").hidden && dialog().querySelector(".review-recommendation-form").hidden, "radio toggle switches to the approve/reject workflow");
@@ -128,22 +138,22 @@
 
       // Approved section: Implemented action.
       await waitFor(() => document.querySelector('#review-approved-list .review-card[data-submission-id="submission-1"]'), "approved card appears in Approved section");
-      openCard("#review-approved-list", "approved-1");
-      await waitFor(() => dialog()?.open && dialog().querySelector(".review-implemented-form"), "approved dialog");
+      await openCard("#review-approved-list", "approved-1");
+      await waitFor(() => !dialog().hidden && dialog().querySelector(".review-implemented-form"), "approved dialog");
       const approvedButtons = [...dialog().querySelectorAll(".review-action-panel button")];
-      assert(approvedButtons.length === 1 && approvedButtons[0].textContent === "Implemented", "approved card shows only the Implemented action");
+      assert(approvedButtons.map((button) => button.textContent).join() === "Implemented,Open in Publish games", "approved card offers Implemented and Publish");
       approvedButtons[0].click();
       await waitFor(() => fake.calls.some((call) => call.name === "mark_submission_implemented" && call.args.p_submission_id === "approved-1"), "mark implemented RPC");
       await waitFor(() => document.querySelector('#review-approved-list .review-card[data-submission-id="approved-1"] .submission-status')?.textContent === "Implemented", "implemented pill");
-      await waitFor(() => dialog()?.open && !dialog().querySelector(".review-implemented-form"), "implemented dialog refresh");
-      assert(dialog().querySelectorAll(".review-action-panel button").length === 0 && dialog().textContent.includes("Submission history"), "implemented card shows history and no action");
+      await waitFor(() => !dialog().hidden && !dialog().querySelector(".review-implemented-form"), "implemented dialog refresh");
+      assert(dialog().querySelectorAll(".review-action-panel button").length === 1 && dialog().textContent.includes("Submission history"), "implemented card shows history and can be published again");
 
       // Rejection by another Super Admin.
       fake.submissions.push({ ...fake.submissions[0], id: "submission-2", title: "Reject test", status: "submitted" });
       signIn("super-2");
       await waitFor(() => document.querySelectorAll("#review-list .review-card").length === 1, "second open submission");
-      openCard("#review-list", "submission-2");
-      await waitFor(() => dialog()?.open && dialog().querySelector(".review-final-form"), "reject dialog");
+      await openCard("#review-list", "submission-2");
+      await waitFor(() => !dialog().hidden && dialog().querySelector(".review-final-form"), "reject dialog");
       dialog().querySelector(".review-final-form textarea").value = "Please revise and submit a new version.";
       withConfirm(() => dialog().querySelector('.review-final-form button[value="reject"]').click());
       await waitFor(() => fake.calls.some((call) => call.name === "decide_submission" && call.args.p_decision === "reject"), "final rejection RPC");

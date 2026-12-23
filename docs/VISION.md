@@ -32,15 +32,15 @@ The arcade should support:
 
 Games are built using Pygbag and published through the repository's build pipeline.
 
-The `games/manifest.json` file remains the source of truth for published game metadata and publishing status.
+The `games/manifest.json` file is the source of truth for games kept in the repository. Super Admins can also publish and update games from the Admin area; those are stored in Supabase and merged in by the site build.
 
-**Game approval does not automatically publish a game.** Publishing remains a manual repository operation controlled by the project owner.
+**Game approval does not automatically publish a game.** Publishing is a separate step taken by a Super Admin or the project owner.
 
 ### Create — Game Development Workspace
 
 The Create page is intended to become the central workspace for making games.
 
-Rather than requiring users to navigate between separate creation tools, `/create.html` should eventually contain:
+Rather than requiring users to navigate between separate creation tools, `/create.html` is intended to contain:
 
 1. Beginner-friendly game creation instructions.
 2. An embedded Python/Pygame editor.
@@ -91,8 +91,8 @@ The submission lifecycle uses these statuses:
 |---|---|
 | `submitted` | Awaiting review |
 | `changes_requested` | The Super Admin has requested revisions |
-| `approved` | Approved by Super Admin; awaiting manual publishing |
-| `implemented` | Manually added to the arcade by Super Admin; retained for code reference. Internal to Super Admins; submitters see it as `approved` |
+| `approved` | Approved by Super Admin; awaiting publishing |
+| `implemented` | Added to the arcade by Super Admin; retained for code reference. Internal to Super Admins; submitters see it as `approved` |
 | `rejected` | Not approved; the creator may still resubmit a revised saved version |
 
 Users may resubmit a saved project into its existing submission regardless of whether its current status is `submitted`, `changes_requested`, `rejected`, `approved`, or `implemented`.
@@ -127,6 +127,8 @@ Admin recommendations and submission history are internal to Super Admins. They 
 - Requests changes from students.
 - Provides official feedback visible to the submitting student.
 - Can make decisions without requiring a prior Admin recommendation.
+- Publishes, updates and removes games from the Admin area.
+- Makes a player an Admin or removes that role. New Super Admins are added only by the project owner, directly in Supabase.
 
 Permissions must be enforced by the backend, not merely through frontend visibility.
 
@@ -143,7 +145,7 @@ The main technologies are:
 - **HTML, CSS, and JavaScript:** Website interface and client-side functionality.
 - **Python and Pygame:** Game development.
 - **Pygbag:** Building published games for browser execution.
-- **Pyodide and browser workers:** Experimental in-browser Game Studio execution.
+- **Pyodide and browser workers:** In-browser Game Studio execution, with OpenGL games drawn through WebGL.
 - **IndexedDB:** Local guest project storage.
 - **Supabase:** Authentication, database storage, submission workflows, and authorization.
 - **GitHub Actions:** Automated game builds and site assembly.
@@ -206,10 +208,12 @@ In particular:
 
 - The public arcade and Pygbag publishing pipeline already exist.
 - The experimental Game Studio and browser-local project storage already have implementations.
-- Authentication and submission/review code exist, but the production submission workflow currently has known database compatibility problems.
-- Cloud-synchronized project storage is planned.
-- The consolidated Create workspace is planned.
-- The broader frontend redesign is planned.
+- Accounts, cloud project storage, submissions, reviews, and the combined Create page with its Guide and Game Studio are implemented.
+- The Python engines are served from Copper Cloud itself.
+- Role management and publishing from the Admin area are implemented.
+- Published 3D games run in the Game Studio runtime rather than Pygbag.
+- Incoming messages and multiplayer are planned.
+- Several of these are still in owner testing; the board shows which.
 
 For implementation status, consult the repository code, `docs/board.json`, `docs/backlog.json`, and the relevant story specifications.
 

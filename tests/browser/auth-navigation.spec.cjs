@@ -18,7 +18,7 @@ window.supabase = { createClient: () => {
 `;
 
 test("shared navigation reflects login across pages and refresh, then clears on logout", async ({ page }) => {
-  await page.route("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2", (route) => route.fulfill({ contentType: "application/javascript", body: authStub }));
+  await page.route("**/site-assets/vendor/supabase-js-*.js", (route) => route.fulfill({ contentType: "application/javascript", body: authStub }));
   await page.goto("/index.html");
   await expect(page.locator("#auth-nav a", { hasText: "Log In" })).toBeVisible();
   await expect(page.locator("#auth-nav a", { hasText: "Sign Up" })).toBeVisible();

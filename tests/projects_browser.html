@@ -176,6 +176,7 @@
       assert(firstId !== secondId && (await store.listProjects()).length === 2, "multiple projects have independent stable IDs");
       const unsavedSecond = "print('preserved before opening another game')\n";
       changeCode(unsavedSecond);
+      await new Promise((resolve) => setTimeout(resolve, 600)); // Drafts are saved 250 ms after typing stops.
       await navigate(`game-studio.html?project=${encodeURIComponent(firstId)}`);
       await waitFor(() => editor()?.value === errorSource, "opening a different saved project");
       await waitFor(async () => (await store.readRecovery())?.source === unsavedSecond, "preserve unsaved code in the recovery draft while opening another project");

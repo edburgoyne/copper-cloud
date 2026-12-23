@@ -153,6 +153,8 @@ async function initializeProjects() {
     showSaveState("The editor did not finish loading.", true);
     return;
   }
+  // Bring over guest games and drafts before looking for them in the account.
+  if (ownerId !== "guest") await projects.migrateProjects(ownerId);
   const params = new URLSearchParams(location.search);
   const submissionId = params.get("editSubmission");
   if (submissionId) {

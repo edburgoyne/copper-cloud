@@ -136,11 +136,21 @@ def validate_games(games, *, root=ROOT):
     return games
 
 
+def _merge_published_games(games, root):
+    """Apply games published from the Admin area; see fetch_published_games.py."""
+    collected = root / "build" / "published-games" / "games.json"
+    if not collected.is_file():
+        return games
+    updates = {game["id"]: game for game in _load_json(collected)}
+    merged = [{**game, **updates.pop(game.get("id"), {})} for game in games]
+    return merged + list(updates.values())
+
+
 def load_manifest(*, published_only=True, validate=False, manifest_path=MANIFEST_PATH, root=None):
     """Load the manifest, optionally validate every entry, and filter by status."""
     manifest_path = Path(manifest_path)
     repo_root = Path(root) if root is not None else manifest_path.resolve().parents[1]
-    games = _load_json(manifest_path)
+    games = _merge_published_games(_load_json(manifest_path), repo_root)
     if validate:
         validate_games(games, root=repo_root)
     if published_only:

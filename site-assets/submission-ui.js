@@ -1,5 +1,6 @@
 import * as auth from "./auth.js";
 import { supabase } from "./supabase-client.js";
+import { confirmChecklist } from "./submission-checklist.js";
 import { createSubmission, friendlyLookupError, friendlySubmissionError, getSubmissionAction, getSubmissionFeedback, listUserSubmissions, signedCoverUrl, uniqueSubmissionsById, validateSubmission, MAX_SOURCE_BYTES } from "./submissions.js";
 
 const draftId = (id) => `form:${id}`;
@@ -447,7 +448,6 @@ async function handleSubmit(event) {
         return;
       }
       resubmission = Boolean(linked);
-      if (linked && !window.confirm("Resubmit the last saved version? This replaces the current submission snapshot and keeps its review history.")) return;
     }
     const fields = { title: titleInput.value, description: descriptionInput.value, controls: controlsInput.value };
     validateSubmission(fields, selectedSource);
@@ -467,6 +467,18 @@ async function handleSubmit(event) {
       setMessage("Log in or create an account to send this game. Your selected code and form stay saved in this browser.");
       authNotice.scrollIntoView({ behavior: "smooth", block: "nearest" });
       authLogin.focus();
+      return;
+    }
+    const confirmed = await confirmChecklist({
+      heading: resubmission ? "Before you resubmit" : "Before you submit",
+      note: resubmission
+        ? "The last saved version of your game replaces the one you sent before. Its review history is kept."
+        : "The last saved version of your game will be sent for review.",
+      source: selectedSource,
+      confirmLabel: resubmission ? "Resubmit game" : "Submit game",
+    });
+    if (!confirmed) {
+      setMessage("Nothing was sent. Your form is still filled in.");
       return;
     }
   } catch (error) {

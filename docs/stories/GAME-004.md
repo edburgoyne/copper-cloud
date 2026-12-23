@@ -42,10 +42,19 @@ Use the existing architecture and avoid unrelated refactors. Never commit, push,
 - Confirm speed is acceptable on a typical student computer.
 
 ## Implementation notes
-_Not implemented under this story yet._
+- Replaced `games/site_games/rotor-rumble/main.py` with the owner's `rotor-rumble-main.py`, unmodified. `SERVER_URL` is empty.
+- Updated the `rotor-rumble` manifest description and controls, and set its version to 2.0.0. The game ID, source path and URL are unchanged.
+- Added a note to `website_games/README.md` and the generator that writes it: the published game is now maintained in this repository and must not be replaced with the older generated copy.
+- Kept the supplied behavior for both open questions (kills reset on death; bot capture rate). They still need an owner decision.
 
 ## Verification notes
-_Not verified under this story yet._
+- `python scripts/manifest_utils.py`: passed, 13 games. Pipeline and board tests: passed, 16/16. `node tests/test_frontend.cjs`: no failures.
+- Headless simulation, 3 minutes per mode, each with at least one respawn: no errors; 50% XP and unspent points confirmed. No match reached its goal in that time (Team Battle 21-8, Capture the Flag 0-0).
+- Headless checks using forced kills and captures: Team Battle ends at 30 kills, Capture the Flag at 3 captures. A missile did 42 damage without flares and 0 with them.
+- Headless run of the real main loop: mode selection by number keys, arrows and mouse; C and J do nothing; rematch, respawn and ESC work; no sockets opened.
+- Built only this game with Pygbag 0.9.3, assembled the site and passed `scripts/check_site.py`. In the desktop app's built-in browser, on the play page: title screen, mouse and number selection, all three modes starting, flares, and ESC to the title.
+- Not verified in a browser: a full match, a win, death and respawn, rematch, fullscreen ESC, or speed on a student computer.
 
 ## QA notes
-_Awaiting implementation and owner approval._
+_Ready for owner manual QA and approval._
+- 2026-12-22: the owner chose to publish the new version with the next push to `main`. Full approval is still pending.

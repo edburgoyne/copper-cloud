@@ -10,7 +10,7 @@ async def main():
     urls = [
         ("local_site", "http://127.0.0.1:8768/"),
         ("other_site", "https://example.com/"),
-        ("runtime_cdn", "https://cdn.jsdelivr.net/pyodide/v314.0.7/full/pyodide.mjs"),
+        ("other_cdn", "https://cdn.jsdelivr.net/"),
     ]
     for label, url in urls:
         try:

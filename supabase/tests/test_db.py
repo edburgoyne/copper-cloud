@@ -766,5 +766,102 @@ class SupabaseDatabaseTests(unittest.TestCase):
         status, rows = api(f"/rest/v1/profiles?select=id&id=eq.{player['id']}", token=admin["token"])
         self.assertEqual((status, rows), (200, []))
 
+    def test_role_changes_are_super_admin_only_limited_and_recorded(self):
+        player, admin, super_admin, other_super = self.account(), self.account("admin"), self.account("super_admin"), self.account("super_admin")
+        role = lambda user: self.sql("SELECT role FROM public.profiles WHERE id=%s", (user["id"],))[0][0]
+        body = {"p_user_id": player["id"], "p_role": "admin", "p_expected_role": "player"}
+        for user in (None, player, admin):
+            self.assert_rpc_error(user, "set_user_role", body)
+            self.assert_rpc_error(user, "search_user_accounts", {"p_search": player["username"]})
+        self.assertEqual(role(player), "player")
+        status, rows = self.rpc(super_admin, "search_user_accounts", {"p_search": player["username"].upper()})
+        self.assertEqual(status, 200, rows)
+        self.assertEqual([(row["user_id"], row["role"]) for row in rows], [(player["id"], "player")])
+        self.assertNotIn("email", rows[0])
+
+        self.assertEqual(self.rpc(super_admin, "set_user_role", body)[0], 204)
+        self.assertEqual(role(player), "admin")
+        # The same request again is out of date.
+        self.assert_rpc_error(super_admin, "set_user_role", body, "account changed")
+        self.assertEqual(self.rpc(super_admin, "set_user_role", {"p_user_id": player["id"], "p_role": "player", "p_expected_role": "admin"})[0], 204)
+
+        self.assert_rpc_error(super_admin, "set_user_role", body | {"p_role": "super_admin"}, "Only the player and admin")
+        self.assert_rpc_error(super_admin, "set_user_role", {"p_user_id": super_admin["id"], "p_role": "player", "p_expected_role": "super_admin"}, "your own role")
+        self.assert_rpc_error(super_admin, "set_user_role", {"p_user_id": other_super["id"], "p_role": "player", "p_expected_role": "super_admin"}, "cannot be changed here")
+        self.assert_rpc_error(super_admin, "set_user_role", body | {"p_user_id": str(uuid.uuid4())}, "not found")
+        self.assertEqual((role(super_admin), role(other_super)), ("super_admin", "super_admin"))
+
+        path = f"/rest/v1/role_changes?select=old_role,new_role,changed_by_username&user_id=eq.{player['id']}&order=id"
+        self.assertEqual(api(path, token=super_admin["token"]), (200, [
+            {"old_role": "player", "new_role": "admin", "changed_by_username": super_admin["username"]},
+            {"old_role": "admin", "new_role": "player", "changed_by_username": super_admin["username"]},
+        ]))
+        self.assertEqual(api(path, token=admin["token"]), (200, []))
+        self.assertGreaterEqual(api(path)[0], 400)
+        self.assertGreaterEqual(api("/rest/v1/role_changes", {"username": "x", "old_role": "a", "new_role": "b", "changed_by_username": "x"}, super_admin["token"])[0], 400)
+
+    def game_body(self, game_id, **overrides):
+        return {
+            "p_id": game_id, "p_title": " Test Game ", "p_description": "A game", "p_category": "Arcade", "p_creator": "Tester",
+            "p_controls": ["Arrows: move"], "p_aspect_width": 800, "p_aspect_height": 600, "p_version": "1.0.0",
+            "p_thumbnail_alt": "A test game", "p_featured": False, "p_explore": True,
+            "p_source_code": "print(1)", "p_cover_path": None, "p_submission_id": None,
+        } | overrides
+
+    def test_publishing_is_super_admin_only_and_keeps_history(self):
+        player, admin, super_admin = self.account(), self.account("admin"), self.account("super_admin")
+        game_id = f"test-{uuid.uuid4().hex[:12]}"
+        self.addCleanup(self.sql, "DELETE FROM public.published_games WHERE id=%s", (game_id,))
+        png = b"\x89PNG\r\n\x1a\n" + b"0" * 32
+        cover = f"{game_id}/{uuid.uuid4()}.png"
+        for user in (None, player, admin):
+            self.assert_rpc_error(user, "publish_game", self.game_body(game_id))
+            self.assert_rpc_error(user, "unpublish_game", {"p_id": game_id})
+            self.assertGreaterEqual(self.storage_request(user, f"object/published-covers/{cover}", png, "image/png")[0], 400)
+        self.assert_rpc_error(super_admin, "publish_game", self.game_body(game_id, p_cover_path=cover), "not uploaded")
+        self.assertEqual(self.storage_request(super_admin, f"object/published-covers/{cover}", png, "image/png")[0], 200)
+        self.assertEqual(self.rpc(super_admin, "publish_game", self.game_body(game_id, p_cover_path=cover))[0], 204)
+
+        public = f"/rest/v1/published_games?select=title,version,source_code,cover_path&id=eq.{game_id}"
+        first = {"title": "Test Game", "version": "1.0.0", "source_code": "print(1)", "cover_path": cover}
+        self.assertEqual(api(public), (200, [first]))
+        # Leaving the source and cover empty keeps them.
+        self.assertEqual(self.rpc(super_admin, "publish_game", self.game_body(game_id, p_version="1.1.0", p_source_code=None))[0], 204)
+        self.assertEqual(api(public), (200, [first | {"version": "1.1.0"}]))
+
+        for changes in ({"p_id": "Bad Id"}, {"p_id": "con"}, {"p_title": " "}, {"p_controls": []}, {"p_controls": [""]}, {"p_aspect_width": 0}, {"p_source_code": ""}, {"p_featured": None}):
+            self.assert_rpc_error(super_admin, "publish_game", self.game_body(game_id, **changes))
+        for method, body in (("PATCH", {"title": "x"}), ("DELETE", None)):
+            self.assertGreaterEqual(api(f"/rest/v1/published_games?id=eq.{game_id}", body, super_admin["token"], method)[0], 400)
+
+        self.assertEqual(self.rpc(super_admin, "unpublish_game", {"p_id": game_id})[0], 204)
+        self.assert_rpc_error(super_admin, "unpublish_game", {"p_id": game_id}, "not published")
+        self.assertEqual(api(public), (200, []))
+        self.assertEqual(api(public, token=admin["token"]), (200, []))
+        self.assertEqual(len(api(public, token=super_admin["token"])[1]), 1)
+
+        history = f"/rest/v1/published_game_events?select=event_type,version,source_changed,actor_username&game_id=eq.{game_id}&order=id"
+        name = super_admin["username"]
+        self.assertEqual(api(history, token=super_admin["token"])[1], [
+            {"event_type": "published", "version": "1.0.0", "source_changed": True, "actor_username": name},
+            {"event_type": "updated", "version": "1.1.0", "source_changed": False, "actor_username": name},
+            {"event_type": "unpublished", "version": "1.1.0", "source_changed": False, "actor_username": name},
+        ])
+        self.assertEqual(api(history, token=admin["token"]), (200, []))
+
+    def test_publishing_a_submission_requires_approval_and_marks_it_implemented(self):
+        player, super_admin = self.account(), self.account("super_admin")
+        game_id = f"test-{uuid.uuid4().hex[:12]}"
+        self.addCleanup(self.sql, "DELETE FROM public.published_games WHERE id=%s", (game_id,))
+        waiting = self.create_submission(player)
+        self.assert_rpc_error(super_admin, "publish_game", self.game_body(game_id, p_submission_id=waiting), "Only approved")
+        self.assertEqual(self.sql("SELECT count(*) FROM public.published_games WHERE id=%s", (game_id,))[0][0], 0)
+        approved = self.approved_submission(player, super_admin)
+        self.assertEqual(self.sql("SELECT count(*) FROM public.published_games WHERE id=%s", (game_id,))[0][0], 0, "approval never publishes")
+        for _ in range(2):
+            self.assertEqual(self.rpc(super_admin, "publish_game", self.game_body(game_id, p_submission_id=approved))[0], 204)
+        self.assertEqual(self.sql("SELECT status FROM public.game_submissions WHERE id=%s", (approved,))[0][0], "implemented")
+        self.assertEqual([row[0] for row in self.events(approved)].count("implemented"), 1)
+
 if __name__ == "__main__":
     unittest.main()

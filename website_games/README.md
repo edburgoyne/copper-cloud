@@ -10,6 +10,8 @@ cd "Games/website_games" && ../../.venv/bin/python make_website_games.py
 Each folder is one game in the website's layout: `main.py`, `thumbnail.svg`, and `assets/` if the game needs files.
 Below is what goes in the website's manifest for each game (title, description, category, controls, screen size).
 
+**Rotor Rumble:** the published game (`games/site_games/rotor-rumble/main.py`) is a newer version maintained directly in this repository (GAME-004). The copy and details below come from the older original, so don't copy them over the published game or its manifest entry.
+
 ## Iron Vanguard  (`iron-vanguard`)
 - **Category:** Action
 - **Screen:** 900 x 600

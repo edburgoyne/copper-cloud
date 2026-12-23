@@ -9,6 +9,7 @@ const count = document.querySelector("#review-count");
 const message = document.querySelector("#review-message");
 const actionSummary = document.querySelector("#review-action-summary");
 const list = document.querySelector("#review-list");
+const detail = document.querySelector("#review-detail");
 const approvedSection = document.querySelector("#review-approved-section");
 const approvedCount = document.querySelector("#review-approved-count");
 const approvedMessage = document.querySelector("#review-approved-message");
@@ -43,8 +44,8 @@ let activeRole = null;
 let generation = 0;
 let roleGeneration = 0;
 let currentSubmissions = [];
-let activeSubmissionId = null;
-let activeTrigger = null;
+// Set when this page was opened from a submission card.
+let linkedSubmissionId = null;
 let coverUrlCache = new Map();
 let creatorUsernames = new Map();
 
@@ -53,13 +54,13 @@ const QUEUE_COLUMNS = "id,user_id,title,description,controls,source_code,status,
 function selectAdminTab(tab) {
   if (!workspace || !["admin", "super_admin"].includes(activeRole)) return;
   if (tab.hidden || (tab.hasAttribute("data-super-admin") && activeRole !== "super_admin")) return;
-  closeDetailDialog();
   for (const candidate of adminTabs) {
     const selected = candidate === tab;
     candidate.setAttribute("aria-selected", String(selected));
     candidate.tabIndex = selected ? 0 : -1;
     document.getElementById(candidate.getAttribute("aria-controls")).hidden = !selected;
   }
+  document.dispatchEvent(new CustomEvent("admin-tab", { detail: { panel: tab.getAttribute("aria-controls") } }));
 }
 
 function configureAdminWorkspace() {
@@ -67,11 +68,12 @@ function configureAdminWorkspace() {
   const isSuperAdmin = activeRole === "super_admin";
   document.querySelector("#admin-role-label").textContent = isSuperAdmin ? "Super Admin workspace" : "Admin workspace";
   document.querySelector("#admin-role-description").textContent = isSuperAdmin
-    ? "Review submissions, make decisions, and track approved games."
+    ? "Review submissions, publish games, and manage Admins."
     : "Review submissions and send internal recommendations to Super Admins.";
   for (const tab of adminTabs) tab.hidden = tab.hasAttribute("data-super-admin") && !isSuperAdmin;
+  document.dispatchEvent(new CustomEvent("admin-role", { detail: { role: activeRole } }));
   selectAdminTab(adminTabs[0]);
-  workspace.hidden = false;
+  workspace.hidden = Boolean(linkedSubmissionId);
 }
 
 for (const tab of adminTabs) {
@@ -92,38 +94,11 @@ for (const tab of adminTabs) {
   });
 }
 
-function ensureDialog() {
-  let dialog = document.querySelector("#review-detail-dialog");
-  if (!dialog) {
-    dialog = document.createElement("dialog");
-    dialog.id = "review-detail-dialog";
-    dialog.className = "review-dialog";
-    dialog.setAttribute("aria-labelledby", "review-dialog-title");
-    content.append(dialog);
-  }
-  if (!dialog.dataset.bound) {
-    dialog.dataset.bound = "true";
-    dialog.addEventListener("click", (event) => {
-      if (event.target === dialog) closeDetailDialog();
-    });
-    dialog.addEventListener("close", () => {
-      activeSubmissionId = null;
-      if (activeTrigger?.isConnected) activeTrigger.focus();
-      activeTrigger = null;
-    });
-  }
-  return dialog;
-}
-
-function closeDetailDialog() {
-  const dialog = document.querySelector("#review-detail-dialog");
-  if (!dialog) return;
-  if (typeof dialog.close === "function" && dialog.open) {
-    dialog.close();
-  } else {
-    dialog.removeAttribute("open");
-    activeSubmissionId = null;
-  }
+// A submission's own address shows only that submission, as a full page.
+function setDetailMode(on) {
+  document.body.classList.toggle("is-review-detail", on);
+  detail.hidden = true;
+  detail.replaceChildren();
 }
 
 function isMissingCoverImageColumn(error) {
@@ -149,7 +124,8 @@ function explainQueueLoadError(error) {
 }
 
 function setAccess(text, linkToLogin = false) {
-  closeDetailDialog();
+  detail.hidden = true;
+  detail.replaceChildren();
   if (workspace) workspace.hidden = true;
   accessMessage.replaceChildren();
   accessMessage.hidden = false;
@@ -159,7 +135,7 @@ function setAccess(text, linkToLogin = false) {
   if (linkToLogin) {
     const link = document.createElement("a");
     link.className = "button button-primary button-small";
-    link.href = `./auth.html?returnTo=${encodeURIComponent(new URL("./review-submissions.html", location.href).href)}`;
+    link.href = `./auth.html?returnTo=${encodeURIComponent(location.href)}`;
     link.textContent = "Log in";
     accessMessage.append(link);
   }
@@ -284,7 +260,7 @@ async function loadSubmissionHistory(submission, host) {
   const { data, error } = await supabase.from("submission_events")
     .select("event_type,details,created_at")
     .eq("submission_id", submission.id)
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: true });
   if (error) throw error;
   host.replaceChildren();
   if (!data?.length) {
@@ -388,7 +364,6 @@ function bindApproval(form, submission, buttons, status) {
       actionStatus(status, `${decisionLabel}. The submitter can see the decision and note in My Submissions.${decision === "approve" ? " The game has not been published." : ""}`);
       actionSummary.textContent = `${decisionLabel} “${submission.title}”. The submitter can see your decision and note in My Submissions.${decision === "approve" ? " The game has not been published." : ""}`;
       actionSummary.hidden = false;
-      closeDetailDialog();
       await refreshQueue();
     } catch (error) {
       buttons.forEach((button) => { button.disabled = false; });
@@ -579,23 +554,32 @@ function buildApprovedActions(submission) {
     container.append(form);
   }
 
+  const publishButton = document.createElement("button");
+  publishButton.type = "button";
+  publishButton.className = "button button-secondary button-small";
+  publishButton.textContent = "Open in Publish games";
+  publishButton.addEventListener("click", () => {
+    location.href = `./review-submissions.html?publish=${encodeURIComponent(submission.id)}`;
+  });
+  container.append(publishButton);
+
   return container;
 }
 
 function renderSubmissionDetail(submission, ownGeneration) {
   const wrapper = document.createElement("div");
-  wrapper.className = "review-dialog-inner";
+  wrapper.className = "review-detail-inner";
   wrapper.dataset.submissionId = submission.id;
 
   const header = document.createElement("div");
-  header.className = "review-dialog-header";
+  header.className = "review-detail-header";
   const titleGroup = document.createElement("div");
-  titleGroup.className = "review-dialog-title-group";
-  const title = document.createElement("h3");
-  title.id = "review-dialog-title";
+  titleGroup.className = "review-detail-title-group";
+  const title = document.createElement("h1");
+  title.id = "review-detail-title";
   title.textContent = submission.title;
   const meta = document.createElement("div");
-  meta.className = "review-dialog-meta";
+  meta.className = "review-detail-meta";
   const status = document.createElement("span");
   status.className = `submission-status submission-status-${submission.status}`;
   status.textContent = statusLabel(submission.status);
@@ -607,12 +591,11 @@ function renderSubmissionDetail(submission, ownGeneration) {
   meta.append(status, creator, timestamp);
   titleGroup.append(title, meta);
 
-  const closeBtn = document.createElement("button");
-  closeBtn.type = "button";
-  closeBtn.className = "button button-secondary button-small review-dialog-close";
-  closeBtn.textContent = "Close";
-  closeBtn.addEventListener("click", closeDetailDialog);
-  header.append(titleGroup, closeBtn);
+  const back = document.createElement("a");
+  back.className = "button button-secondary button-small review-detail-back";
+  back.href = "./review-submissions.html";
+  back.textContent = "All submissions";
+  header.append(titleGroup, back);
 
   const body = document.createElement("div");
   body.className = "review-card-body";
@@ -673,16 +656,21 @@ function renderSubmissionDetail(submission, ownGeneration) {
   return wrapper;
 }
 
-function openSubmissionDetail(submission, trigger) {
-  const dialog = ensureDialog();
-  activeSubmissionId = submission.id;
-  if (trigger) activeTrigger = trigger;
-  dialog.replaceChildren(renderSubmissionDetail(submission, generation));
-  if (typeof dialog.showModal === "function") {
-    if (!dialog.open) dialog.showModal();
+function showSubmissionDetail(submission) {
+  if (submission) {
+    document.title = `${submission.title} — Copper Cloud`;
+    detail.replaceChildren(renderSubmissionDetail(submission, generation));
   } else {
-    dialog.setAttribute("open", "");
+    const note = document.createElement("p");
+    note.className = "empty-state";
+    note.textContent = message.classList.contains("is-error") ? message.textContent : "This submission is not waiting for review. It may already have a final decision. ";
+    const back = document.createElement("a");
+    back.href = "./review-submissions.html";
+    back.textContent = "See all submissions";
+    note.append(document.createElement("br"), back);
+    detail.replaceChildren(note);
   }
+  detail.hidden = false;
 }
 
 function renderSubmissionCard(submission, ownGeneration) {
@@ -690,10 +678,12 @@ function renderSubmissionCard(submission, ownGeneration) {
   card.className = "review-card";
   card.dataset.submissionId = submission.id;
 
-  const trigger = document.createElement("button");
-  trigger.type = "button";
+  const trigger = document.createElement("a");
+  trigger.href = `./review-submissions.html?submission=${encodeURIComponent(submission.id)}`;
+  trigger.target = "_blank";
+  trigger.rel = "noopener";
   trigger.className = "review-card-trigger";
-  trigger.setAttribute("aria-label", `Review ${submission.title}`);
+  trigger.setAttribute("aria-label", `Review ${submission.title} (opens in a new tab)`);
 
   const coverWrap = document.createElement("div");
   coverWrap.className = "review-card-cover game-thumb";
@@ -731,7 +721,6 @@ function renderSubmissionCard(submission, ownGeneration) {
 
   cardContent.append(top, creator, summary, timestamp);
   trigger.append(coverWrap, cardContent);
-  trigger.addEventListener("click", () => openSubmissionDetail(submission, trigger));
   card.append(trigger);
   return card;
 }
@@ -831,11 +820,8 @@ async function refreshQueue() {
   }
   const approvedSubmissions = await approvedPromise;
   if (ownGeneration !== generation) return;
-  if (activeSubmissionId) {
-    const updated = openSubmissions.find((item) => item.id === activeSubmissionId)
-      || approvedSubmissions.find((item) => item.id === activeSubmissionId);
-    if (updated) openSubmissionDetail(updated, null);
-    else closeDetailDialog();
+  if (linkedSubmissionId) {
+    showSubmissionDetail([...openSubmissions, ...approvedSubmissions].find((item) => item.id === linkedSubmissionId));
   }
 }
 
@@ -843,6 +829,8 @@ async function loadRole(session) {
   const ownRoleGeneration = ++roleGeneration;
   activeSession = session;
   activeRole = null;
+  linkedSubmissionId = new URLSearchParams(location.search).get("submission");
+  setDetailMode(Boolean(linkedSubmissionId));
   if (workspace) {
     workspace.hidden = true;
     for (const tab of adminTabs) {
@@ -850,10 +838,10 @@ async function loadRole(session) {
       document.getElementById(tab.getAttribute("aria-controls")).hidden = true;
     }
   }
+  document.dispatchEvent(new CustomEvent("admin-role", { detail: { role: null } }));
   currentSubmissions = [];
   creatorUsernames = new Map();
   generation++;
-  closeDetailDialog();
   list.replaceChildren();
   if (approvedSection) approvedSection.hidden = true;
   if (approvedList) approvedList.replaceChildren();
@@ -878,10 +866,18 @@ async function loadRole(session) {
   accessMessage.hidden = true;
   content.hidden = false;
   configureAdminWorkspace();
+  if (!linkedSubmissionId && new URLSearchParams(location.search).has("publish")) selectAdminTab(document.querySelector("#admin-tab-publish"));
   await refreshQueue();
 }
 
+// Decisions are made in other tabs, so update the list on returning to this one.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && activeRole && !linkedSubmissionId) void refreshQueue();
+});
+document.addEventListener("admin-published", () => { void refreshQueue(); });
+
 async function initialize() {
+  setDetailMode(new URLSearchParams(location.search).has("submission"));
   if (!supabase) {
     setAccess("Reviewer tools are unavailable because sign-in is not configured.");
     return;

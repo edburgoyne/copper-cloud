@@ -59,7 +59,7 @@
     {
       "id": "DOC-001",
       "title": "Align README and VISION with implemented product",
-      "status": "ready",
+      "status": "testing",
       "priority": "medium",
       "depends_on": [],
       "spec": "docs/stories/DOC-001.md"
@@ -85,7 +85,7 @@
     {
       "id": "GAME-002",
       "title": "Remove leave-page warning from published games",
-      "status": "in progress",
+      "status": "testing",
       "priority": "medium",
       "depends_on": [],
       "spec": "docs/stories/GAME-002.md"
@@ -120,6 +120,88 @@
         "CRT-001"
       ],
       "spec": "docs/stories/UI-002.md"
+    },
+    {
+      "id": "GAME-004",
+      "title": "Upgrade Rotor Rumble solo play (modes, map, flares)",
+      "status": "testing",
+      "priority": "medium",
+      "depends_on": [],
+      "spec": "docs/stories/GAME-004.md"
+    },
+    {
+      "id": "ADM-001",
+      "title": "Manage user roles in the Super Admin area",
+      "status": "testing",
+      "priority": "medium",
+      "depends_on": [
+        "UI-004",
+        "REV-002"
+      ],
+      "spec": "docs/stories/ADM-001.md"
+    },
+    {
+      "id": "ENG-001",
+      "title": "Serve the game engines from Copper Cloud",
+      "status": "testing",
+      "priority": "high",
+      "depends_on": [],
+      "spec": "docs/stories/ENG-001.md"
+    },
+    {
+      "id": "STU-002",
+      "title": "Support OpenGL 3D games in Game Studio",
+      "status": "testing",
+      "priority": "high",
+      "depends_on": [],
+      "spec": "docs/stories/STU-002.md"
+    },
+    {
+      "id": "STU-003",
+      "title": "Bigger Game Studio preview",
+      "status": "testing",
+      "priority": "medium",
+      "depends_on": [],
+      "spec": "docs/stories/STU-003.md"
+    },
+    {
+      "id": "SUB-003",
+      "title": "Checklist before submitting or publishing a game",
+      "status": "testing",
+      "priority": "medium",
+      "depends_on": [],
+      "spec": "docs/stories/SUB-003.md"
+    },
+    {
+      "id": "ADM-002",
+      "title": "Super Admins publish and update games from the site",
+      "status": "testing",
+      "priority": "high",
+      "depends_on": [
+        "ENG-001",
+        "SUB-003"
+      ],
+      "spec": "docs/stories/ADM-002.md"
+    },
+    {
+      "id": "REV-006",
+      "title": "Review page fixes from owner QA",
+      "status": "testing",
+      "priority": "medium",
+      "depends_on": [
+        "REV-003"
+      ],
+      "spec": "docs/stories/REV-006.md"
+    },
+    {
+      "id": "STU-004",
+      "title": "Publish OpenGL 3D games to the arcade",
+      "status": "testing",
+      "priority": "medium",
+      "depends_on": [
+        "STU-002"
+      ],
+      "spec": "docs/stories/STU-004.md"
     }
   ]
 }

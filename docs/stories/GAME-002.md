@@ -29,12 +29,13 @@ Use the existing architecture and avoid unrelated refactors. Never commit, push,
 ## Implementation notes
 - Published play pages load the shared site script and do not load `studio-projects.js`; neither the shared site script nor published game sources register `beforeunload` handlers.
 - The existing editor handler is limited to `edited` state and saving clears that state. Kept this protection intact.
+- The warning actually came from the game engine, which registers its own leave-page prompt. Assembly now turns it off with the engine's `can_close` setting (2026-12-22).
 - Added a focused frontend regression check for the published-page/editor separation and unsaved-edit guard.
 
 ## Verification notes
 - `node tests/test_frontend.cjs`: passed, 15/15, including the new leave-page protection regression check.
 - Source and assembled runtime search found the `beforeunload` handler only in the Game Studio project script (and its generated copy); no handler appears in published play pages, shared site code, or game sources.
-- Browser navigation was not manually exercised.
+- In Chrome, a running game no longer has a leave-page handler (checked on Pong; every game page gets the same setting).
 
 ## QA notes
 _Ready for owner manual QA. Navigate away from multiple published games and check the editor with saved and unsaved source._

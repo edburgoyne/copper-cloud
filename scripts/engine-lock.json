@@ -1,0 +1,149 @@
+{
+  "comment": "Pinned engine files served from /engine/. To upgrade, change the URLs and record new sizes and SHA-256 hashes.",
+  "files": [
+    {
+      "path": "pygbag/0.9.3/pythons.js",
+      "url": "https://pygame-web.github.io/cdn/0.9.3/pythons.js",
+      "sha256": "6da43e3e62c3db933421b99681e8ef99ed9b0ce1589ed8a0c69b88443278e019",
+      "size": 69205
+    },
+    {
+      "path": "pygbag/0.9.3/cpythonrc.py",
+      "url": "https://pygame-web.github.io/cdn/0.9.3/cpythonrc.py",
+      "sha256": "b8a0b8168b58ef7c38c17d4705c9cbe1751fa667a0a6d26ed26f0537134735de",
+      "size": 50426
+    },
+    {
+      "path": "pygbag/0.9.3/empty.html",
+      "url": "https://pygame-web.github.io/cdn/0.9.3/empty.html",
+      "sha256": "b0693dc92f76e08bf1485b3dd9b514a2e31dfd6f39422a6b60edb722671dc98f",
+      "size": 14
+    },
+    {
+      "path": "pygbag/0.9.3/empty.ogg",
+      "url": "https://pygame-web.github.io/cdn/0.9.3/empty.ogg",
+      "sha256": "884c20d864222b845aa78fb078ec370f4ddaa203cd92ace28440ed7733403b40",
+      "size": 4035
+    },
+    {
+      "path": "pygbag/0.9.3/cpython312/main.js",
+      "url": "https://pygame-web.github.io/cdn/0.9.3/cpython312/main.js",
+      "sha256": "01c4e4dc7145a482ad259d8272ce73d97b58ec2a141bfb57e620347730d159c7",
+      "size": 849985
+    },
+    {
+      "path": "pygbag/0.9.3/cpython312/main.wasm",
+      "url": "https://pygame-web.github.io/cdn/0.9.3/cpython312/main.wasm",
+      "sha256": "3cfb882de90feeb367325f0c58731932880c8f424fb5a670b98d035ae862b280",
+      "size": 13447111
+    },
+    {
+      "path": "pygbag/0.9.3/cpython312/main.data",
+      "url": "https://pygame-web.github.io/cdn/0.9.3/cpython312/main.data",
+      "sha256": "b068df4d59b06b113cfc3c4d6419bdf699d2c2eeb547c9119e2044c98cdc4a59",
+      "size": 6668609
+    },
+    {
+      "path": "pygbag/vtx.js",
+      "url": "https://pygame-web.github.io/cdn/vtx.js",
+      "sha256": "9c5f4de60a85dad9093862715094d67d9c8065872657ad3effa1a6cac6834797",
+      "size": 9887
+    },
+    {
+      "path": "pygbag/vt/xterm.css",
+      "url": "https://pygame-web.github.io/cdn/vt/xterm.css",
+      "sha256": "832f3f2c603b43ad4351ff04970150cc7a873014276db126a6065c6dd81e4872",
+      "size": 5383
+    },
+    {
+      "path": "pygbag/vt/xterm.js",
+      "url": "https://pygame-web.github.io/cdn/vt/xterm.js",
+      "sha256": "f0aea0f75f48559013ae6643c2479dd737d26da42d5524e6d2b70915ae6523c7",
+      "size": 283404
+    },
+    {
+      "path": "pygbag/vt/xterm-addon-image.js",
+      "url": "https://pygame-web.github.io/cdn/vt/xterm-addon-image.js",
+      "sha256": "a4795cf0998c595de120f79a69c6e522db5fff28dba7c50c1e872ea81a89fd81",
+      "size": 54544
+    },
+    {
+      "path": "pygbag/index-0.9.3-cp312.json",
+      "url": "https://pygame-web.github.io/cdn/index-0.9.3-cp312.json",
+      "sha256": "ec6edacc1b95700c99b8daecb8ce3949e58e96a1da5234c81d8a0071aa537213",
+      "size": 1451
+    },
+    {
+      "path": "pygbag/cp312/pygame_ce-2.5.7-cp312-cp312-wasm32_bi_emscripten.whl",
+      "url": "https://pygame-web.github.io/cdn/cp312/pygame_ce-2.5.7-cp312-cp312-wasm32_bi_emscripten.whl",
+      "sha256": "4f2caa3020592950565f3649c41e2eeacd001be93da892d60e5a4a43d893a323",
+      "size": 1527290
+    },
+    {
+      "path": "pygbag/cp312/numpy-2.0.2-cp312-cp312-pyodide_2024_0_wasm32.whl",
+      "url": "https://pygame-web.github.io/cdn/cp312/numpy-2.0.2-cp312-cp312-pyodide_2024_0_wasm32.whl",
+      "sha256": "ebfa5de0256e98fcd4ece4546e054dea50b73ecf735ec836237fd45bcc5eab1f",
+      "size": 12461368
+    },
+    {
+      "path": "pygbag/LICENSE",
+      "url": "https://pygame-web.github.io/cdn/LICENSE",
+      "sha256": "8765092de35f62063ae9220e4ef2df987a84c0314d988880d82e6f781bac0b31",
+      "size": 1068
+    },
+    {
+      "path": "pyodide/314.0.7/pyodide.mjs",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.7/full/pyodide.mjs",
+      "sha256": "6f1d60f7bf529beb300f0f47983c921d3982363640ba20af0e38efdddbc66109",
+      "size": 17931
+    },
+    {
+      "path": "pyodide/314.0.7/pyodide.asm.mjs",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.7/full/pyodide.asm.mjs",
+      "sha256": "f7cdc8ece80678ceb712f8e65ebe6d3a83203a180c399865f49612a051693635",
+      "size": 1250344
+    },
+    {
+      "path": "pyodide/314.0.7/pyodide.asm.wasm",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.7/full/pyodide.asm.wasm",
+      "sha256": "cc36e3cab04fdfc9a63ff13eb52eae2b911bf46c025cc7b281f394bd3de1d5e6",
+      "size": 9598218
+    },
+    {
+      "path": "pyodide/314.0.7/python_stdlib.zip",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.7/full/python_stdlib.zip",
+      "sha256": "fa1957e5777068fc4f7437f96d860ae2fbe9c19732ba06c84e004ec16dd7dd7a",
+      "size": 2545637
+    },
+    {
+      "path": "pyodide/314.0.7/pyodide-lock.json",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.7/full/pyodide-lock.json",
+      "sha256": "5dc2fc119108bc148c7457dc86e7675b5c87e1cafd420b9c34c1eaef7b36c010",
+      "size": 119077
+    },
+    {
+      "path": "pyodide/314.0.7/pygame_ce-2.5.7-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.7/full/pygame_ce-2.5.7-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "sha256": "4113d62cc8dfabb110b6cc0921167ae10ee0cd2c8c5778f9b3c467a92847af8f",
+      "size": 1528232
+    },
+    {
+      "path": "pyodide/314.0.7/numpy-2.4.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.7/full/numpy-2.4.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "sha256": "a292c1f5d7d8a2208cd5e94fc467604c131cabcd2fc14fed6eefde121e7fabdf",
+      "size": 2960568
+    },
+    {
+      "path": "pyodide/314.0.7/LICENSE",
+      "url": "https://raw.githubusercontent.com/pyodide/pyodide/314.0.7/LICENSE",
+      "sha256": "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5",
+      "size": 16725
+    },
+    {
+      "path": "pygbag/stdlib/wave.py",
+      "url": "https://raw.githubusercontent.com/python/cpython/v3.12.11/Lib/wave.py",
+      "sha256": "0330428ea9e45fee49acc4ae5bdca4c235f4236c51dab09f30442ccafa25c1f8",
+      "size": 22769
+    }
+  ]
+}

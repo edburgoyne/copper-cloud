@@ -7,6 +7,7 @@ import shutil
 from urllib.parse import quote
 import uuid
 
+from engine_assets import stage_engine, use_local_engine
 from manifest_utils import load_manifest, resolve_manifest_path
 
 
@@ -21,9 +22,11 @@ def build_game_studio_runtime(root, staged_site):
     sandbox_template = runtime_source / "sandbox.html"
     required = (
         runtime_source / "studio.js",
+        runtime_source / "arcade-player.js",
         runtime_source / "worker.mjs",
         runtime_source / "error-format.mjs",
         runtime_source / "pygame_bridge.py",
+        runtime_source / "studio_gl.py",
         sandbox_template,
         sample_path,
     )
@@ -46,9 +49,11 @@ def build_game_studio_runtime(root, staged_site):
     (runtime_output.parent / "game-studio-sample.py").write_text(sample, encoding="utf-8")
     (runtime_output / "sandbox.html").write_text(public_sandbox, encoding="utf-8")
     shutil.copy2(runtime_source / "studio.js", runtime_output / "studio.js")
+    shutil.copy2(runtime_source / "arcade-player.js", runtime_output / "arcade-player.js")
     shutil.copy2(runtime_source / "worker.mjs", runtime_output / "worker.mjs")
     shutil.copy2(runtime_source / "error-format.mjs", runtime_output / "error-format.mjs")
     shutil.copy2(runtime_source / "pygame_bridge.py", runtime_output / "pygame_bridge.py")
+    shutil.copy2(runtime_source / "studio_gl.py", runtime_output / "studio_gl.py")
 
 
 def assemble_site(root=ROOT):
@@ -87,11 +92,15 @@ def assemble_site(root=ROOT):
             game_build = games_build_root / game_id / "build" / "web"
             route = Path("games") / "live_games" / game_id
             shutil.copytree(game_build, staged_site / route)
+            page = staged_site / route / "index.html"
+            page.write_text(use_local_engine(page.read_text(encoding="utf-8")), encoding="utf-8")
 
             thumbnail = resolve_manifest_path(
                 game["thumbnail"], field="thumbnail", game_id=game_id, root=root
             )
             thumbnail_relative = thumbnail.relative_to(root)
+            if thumbnail_relative.parts[:2] == ("build", "published-games"):
+                thumbnail_relative = Path("games") / "covers" / thumbnail.name
             thumbnail_destination = staged_site / thumbnail_relative
             thumbnail_destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(thumbnail, thumbnail_destination)
@@ -101,6 +110,7 @@ def assemble_site(root=ROOT):
                 "title": game["title"],
                 "description": game["description"],
                 "category": game["category"],
+                "version": game["version"],
                 "creator": game["creator"],
                 "controls": game["controls"],
                 "aspect_ratio": game["aspect_ratio"],
@@ -119,11 +129,22 @@ def assemble_site(root=ROOT):
             shutil.copy2(root / filename, staged_site / filename)
         shutil.copytree(root / "site-assets", staged_site / "site-assets", dirs_exist_ok=True)
         build_game_studio_runtime(root, staged_site)
+        stage_engine(root, staged_site)
         (staged_site / "games.json").write_text(
             json.dumps(public_games, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
         (staged_site / ".nojekyll").touch()
+        # Lets scheduled builds see whether anything was published since this one.
+        published_version = root / "build" / "published-games" / "version.txt"
+        if published_version.is_file():
+            shutil.copy2(published_version, staged_site / "published-games-version.txt")
+        # Cloudflare Pages reads this file; GitHub Pages ignores it.
+        (staged_site / "_headers").write_text(
+            "/engine/*\n"
+            "  Cache-Control: public, max-age=604800\n",
+            encoding="utf-8",
+        )
 
         moved_previous = False
         try:

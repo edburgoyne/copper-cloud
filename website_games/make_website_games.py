@@ -315,7 +315,8 @@ def write_readme():
             "These are made AUTOMATICALLY from the real games by `make_website_games.py` - don't edit the main.py files here;",
             "change the real game, then run:", "", "```", 'cd "Games/website_games" && ../../.venv/bin/python make_website_games.py', "```", "",
             "Each folder is one game in the website's layout: `main.py`, `thumbnail.svg`, and `assets/` if the game needs files.",
-            "Below is what goes in the website's manifest for each game (title, description, category, controls, screen size).", ""]
+            "Below is what goes in the website's manifest for each game (title, description, category, controls, screen size).", "",
+            "**Rotor Rumble:** the published game (`games/site_games/rotor-rumble/main.py`) is a newer version maintained directly in this repository (GAME-004). The copy and details below come from the older original, so don't copy them over the published game or its manifest entry.", ""]
     for g in GAMES:
         rows += [f"## {g['title']}  (`{g['id']}`)", f"- **Category:** {g['category']}", f"- **Screen:** {g['size'][0]} x {g['size'][1]}",
                  f"- **Description:** {g['desc']}", "- **Controls:**"] + [f"  - {c}" for c in g["controls"]] + \

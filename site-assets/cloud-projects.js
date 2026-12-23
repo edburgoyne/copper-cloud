@@ -139,6 +139,7 @@ export async function migrate(project, ownerId) {
   } catch (error) {
     const after = await one(id, ownerId).catch(() => null);
     if (after?.migration_fingerprint === hash) return;
+    if (error?.code === "23505") throw new Error(`“${project.title}” is already saved in another account. The copy in this browser was kept.`);
     if (coverPath && after && after.cover_image_path !== coverPath) await removeCover(coverPath);
     throw error;
   }

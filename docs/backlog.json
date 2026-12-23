@@ -62,7 +62,7 @@
       "id": "GAME-003",
       "title": "Warn users that username changes do not update published game credits",
       "status": "backlog",
-      "priority": "medium",
+      "priority": "low",
       "depends_on": [],
       "spec": "docs/stories/GAME-003.md"
     },
@@ -75,25 +75,6 @@
         "UI-004"
       ],
       "spec": "docs/stories/MSG-001.md"
-    },
-    {
-      "id": "ADM-001",
-      "title": "Manage user roles in the Super Admin area",
-      "status": "backlog",
-      "priority": "medium",
-      "depends_on": [
-        "UI-004",
-        "REV-002"
-      ],
-      "spec": "docs/stories/ADM-001.md"
-    },
-    {
-      "id": "GAME-004",
-      "title": "Upgrade Rotor Rumble solo play (modes, map, flares)",
-      "status": "backlog",
-      "priority": "medium",
-      "depends_on": [],
-      "spec": "docs/stories/GAME-004.md"
     },
     {
       "id": "GAME-005",

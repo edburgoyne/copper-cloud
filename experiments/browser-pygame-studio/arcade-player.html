@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Copper Cloud 3D game</title>
+  <link rel="icon" type="image/svg+xml" href="../../../site-assets/favicon.svg">
+  <style>
+    html, body { height: 100%; margin: 0; overflow: hidden; background: #0d0e10; color: #f1ebe2; font: 15px/1.5 system-ui, sans-serif; }
+    body { display: grid; place-items: center; }
+    canvas { grid-area: 1 / 1; width: min(100vw, 100vh * var(--ratio, 1.5)); aspect-ratio: var(--ratio, 1.5); outline: none; }
+    #message { z-index: 1; grid-area: 1 / 1; max-width: 520px; margin: 16px; padding: 14px 20px; border: 1px solid #ffffff24; border-radius: 10px; background: #17191bf2; text-align: center; white-space: pre-line; overflow-wrap: anywhere; }
+    #message[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <canvas id="game" width="600" height="400" tabindex="0" aria-label="Game screen"></canvas>
+  <p id="message" role="status">Loading game…</p>
+  <script src="../../../site-assets/game-studio-runtime/arcade-player.js"></script>
+</body>
+</html>

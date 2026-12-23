@@ -4,9 +4,16 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Picks up games that Super Admins publish on the site. GitHub may start these
+  # late, and pauses them after 60 days without any activity in the repository.
+  schedule:
+    - cron: "17,47 * * * *"
 
 permissions:
   contents: write
+
+concurrency:
+  group: publish-site
 
 jobs:
   build-and-deploy:
@@ -20,25 +27,67 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Collect games published from the site
+        run: python scripts/fetch_published_games.py
+
+      - name: Check whether anything changed
+        id: changes
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          needed=true
+          if [ "$EVENT_NAME" = schedule ] && git fetch --depth=1 origin gh-pages; then
+            live="$(git show FETCH_HEAD:published-games-version.txt 2>/dev/null || true)"
+            if [ "$live" = "$(cat build/published-games/version.txt)" ]; then needed=false; fi
+          fi
+          echo "needed=$needed" >> "$GITHUB_OUTPUT"
+
       - name: Install pinned build dependency
+        if: steps.changes.outputs.needed == 'true'
         run: python -m pip install pygbag==0.9.3
 
       - name: Validate game manifest
+        if: steps.changes.outputs.needed == 'true'
         run: python scripts/manifest_utils.py
 
       - name: Run build infrastructure tests
+        if: steps.changes.outputs.needed == 'true'
         run: python -m unittest discover -s tests -v
 
       - name: Build all registered games
+        if: steps.changes.outputs.needed == 'true'
         run: python scripts/prepare_games.py
 
       - name: Assemble homepage and game site
+        if: steps.changes.outputs.needed == 'true'
         run: python scripts/assemble_site.py
 
       - name: Check assembled website
+        if: steps.changes.outputs.needed == 'true'
         run: python scripts/check_site.py
 
+      - name: Set up Node for the Cloudflare upload
+        if: steps.changes.outputs.needed == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      # Runs before gh-pages, which records what is live: if this upload fails, the
+      # next scheduled run tries again.
+      - name: Publish to Cloudflare Pages
+        if: steps.changes.outputs.needed == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::Cloudflare was not updated: add the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets."
+            exit 0
+          fi
+          npx --yes wrangler@4.177.0 pages deploy build/site --project-name=copper-cloud --branch=main
+
       - name: Publish to gh-pages
+        if: steps.changes.outputs.needed == 'true'
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}

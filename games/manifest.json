@@ -16,7 +16,7 @@
       ],
       "version": "1.0.0",
       "published": true,
-      "featured": true,
+      "featured": false,
       "explore": false,
       "source": "games/site_games/dino-runner/main.py",
       "assets": "games/site_games/dino-runner/assets",
@@ -145,19 +145,21 @@
     {
       "id": "rotor-rumble",
       "title": "Rotor Rumble",
-      "description": "A top-down helicopter arena shooter: shoot the other helicopters, grab their energy, level up and pick upgrades, and top the leaderboard.",
+      "description": "A top-down helicopter arena shooter against bots: play Free-for-All, Team Battle or Capture the Flag, dodge missiles with flares, and level up to pick upgrades.",
       "category": "Action",
       "creator": "DaGamerZ",
       "controls": [
-        "W A S D fly, mouse aim, hold click to shoot",
-        "SPACE or right click: missile",
-        "1-7 spend upgrade points, ENTER fly again"
+        "Pick a mode with 1-3, LEFT / RIGHT or the mouse",
+        "W A S D or arrows fly, mouse aim, hold click to shoot",
+        "SHIFT: decoy flares, SPACE or right click: missile (once upgraded)",
+        "1-7 spend upgrade points, ENTER start, respawn or rematch",
+        "ESC back to the title screen"
       ],
       "aspect_ratio": [
         1000,
         680
       ],
-      "version": "1.0.0",
+      "version": "2.0.0",
       "published": true,
       "featured": false,
       "explore": true,
@@ -301,6 +303,33 @@
       "source": "games/site_games/dvd-bounce/main.py",
       "thumbnail": "games/site_games/dvd-bounce/thumbnail.svg",
       "thumbnail_alt": "DVD Bounce screensaver game."
+    },
+    {
+      "id": "paint-hide",
+      "title": "Flatlings: Paint & Hide",
+      "description": "Paint yourself pixel-by-pixel to blend into patterned walls and hide from Snoop the seeker robot, or hunt down hidden Flatlings in 3D.",
+      "category": "Arcade",
+      "creator": "DaGamerZ",
+      "controls": [
+        "WASD / Arrow Keys + Mouse: walk and look",
+        "E: stick to a wall or step off",
+        "TAB: open or close the Paint screen",
+        "Left Click / Space: paint pixels (Paint) or tag a hider (Seek)",
+        "Right Click: grab the wall colour behind a pixel (Paint)",
+        "Shift: run (Seek) | H: hint (-10s, Seek) | V: Snoop's camera (Hide)"
+      ],
+      "aspect_ratio": [
+        1280,
+        720
+      ],
+      "version": "1.0.0",
+      "published": true,
+      "featured": true,
+      "explore": false,
+      "source": "games/site_games/paint-hide/main.py",
+      "assets": "games/site_games/paint-hide/assets",
+      "thumbnail": "games/site_games/paint-hide/thumbnail.svg",
+      "thumbnail_alt": "Camouflaged Flatlings blending into patterned walls while Snoop the seeker robot scans the room."
     }
   ]
 }

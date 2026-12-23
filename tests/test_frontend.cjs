@@ -250,7 +250,7 @@ test("shared auth navigation is initialized on every site page and uses profiles
     const page = fs.readFileSync(path.join(__dirname, `../${filename}`), "utf8");
     assert.match(page, /id="auth-nav"/);
     assert.match(page, /site-assets\/auth-ui\.js/);
-    assert.match(page, /cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@2/);
+    assert.match(page, /site-assets\/vendor\/supabase-js-/);
   }
   assert.match(authUi, /auth\.getSession\(\)/);
   assert.match(authUi, /auth\.onAuthStateChange\(/);
@@ -381,4 +381,41 @@ test("review permissions and lifecycle are enforced by RPCs and hidden from subm
   assert.match(lifecycleMigration, /e\.event_type IN \('changes_requested', 'approved', 'rejected'\)/);
   assert.match(lifecycleMigration, /'submitted', 'changes_requested', 'rejected', 'approved', 'implemented'/);
   assert.doesNotMatch(lifecycleMigration, /published_games|INSERT INTO public\.games/);
+});
+
+test("the submission checklist points out code that would fail in the browser", async () => {
+  const { findSourceProblems } = await import(pathToFileURL(path.join(__dirname, "../site-assets/submission-checklist.js")).href);
+  const good = "import asyncio\nimport pygame\nasync def main():\n    while True:\n        await asyncio.sleep(0)\nasyncio.run(main())\n";
+  assert.deepEqual(findSourceProblems(good), []);
+  // Comments and text do not count as code.
+  assert.deepEqual(findSourceProblems(`${good}# input() and time.sleep(1)\nprint("input()")\n`), []);
+  assert.match(findSourceProblems(good.replace("await asyncio.sleep(0)", "pass  # await asyncio.sleep(0)")).join(), /asyncio\.sleep/);
+  assert.match(findSourceProblems(`${good}name = input("Name?")`).join(), /input\(\)/);
+  assert.match(findSourceProblems(`${good}time.sleep(1)`).join(), /time\.sleep/);
+  assert.match(findSourceProblems(`${good}import tkinter`).join(), /tkinter/);
+  assert.deepEqual(findSourceProblems(`from OpenGL.GL import *\n${good}`), []); // 3D games can be published.
+  assert.match(findSourceProblems(`${good}pygame.image.load("player.png")`).join(), /files/);
+  assert.equal(findSourceProblems("").length, 3);
+  for (const id of ["dino-runner", "pong", "rotor-rumble"]) {
+    assert.deepEqual(findSourceProblems(fs.readFileSync(path.join(__dirname, `../games/site_games/${id}/main.py`), "utf8")), [], id);
+  }
+});
+
+test("the screen size is read from the code, including constants", async () => {
+  const { findScreenSize } = await import(pathToFileURL(path.join(__dirname, "../site-assets/submission-checklist.js")).href);
+  assert.deepEqual(findScreenSize("pygame.display.set_mode((640, 480), OPENGL)"), [640, 480]);
+  assert.deepEqual(findScreenSize("WIDTH = 800  # wide\nHEIGHT = 600\npygame.display.set_mode((WIDTH, HEIGHT))"), [800, 600]);
+  assert.deepEqual(findScreenSize("W, H = 900, 500\npygame.display.set_mode([W, H])"), [900, 500]);
+  assert.deepEqual(findScreenSize("SIZE = (320, 200)\npygame.display.set_mode(SIZE)"), [320, 200]);
+  assert.equal(findScreenSize("pygame.display.set_mode(pick_size())"), null);
+  assert.equal(findScreenSize("print(1)"), null);
+});
+
+test("publishing and submitting both go through the checklist, and only Super Admin tabs offer publishing", () => {
+  const publish = fs.readFileSync(path.join(__dirname, "../site-assets/admin-publish.js"), "utf8");
+  const reviewPage = fs.readFileSync(path.join(__dirname, "../review-submissions.html"), "utf8");
+  assert.ok(publish.indexOf("await confirmChecklist(") < publish.indexOf('rpc("publish_game"'));
+  assert.ok(submissionUi.indexOf("await confirmChecklist(") < submissionUi.indexOf("await createSubmission("));
+  for (const tab of ["publish", "roles"]) assert.match(reviewPage, new RegExp(`id="admin-tab-${tab}"[^>]*data-super-admin hidden`));
+  assert.match(reviewerUi, /order\("created_at", \{ ascending: true \}\);\n  if \(error\)/);
 });
