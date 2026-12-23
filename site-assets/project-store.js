@@ -8,29 +8,45 @@ const RECOVERY_KEY = "copper-cloud-studio-recovery-v1";
 const MAX_SOURCE_BYTES = 5 * 1024 * 1024;
 const migrations = new Map();
 
+// Moves games saved in this browser to the signed-in account. Each game is moved on
+// its own, so one problem never blocks the rest, and a local copy is deleted only
+// after the cloud copy is confirmed. Resolves to a list of problems.
+async function moveLocalProjects(ownerId) {
+  const problems = [];
+  let localProjects = [];
+  try {
+    localProjects = [...await listLocalProjects(ownerId), ...await listLocalProjects("guest")];
+  } catch (error) {
+    return [error.message];
+  }
+  for (const project of localProjects) {
+    try {
+      await cloud.migrate(project, ownerId);
+      const unchanged = await transact("readwrite", (store, setValue) => {
+        const request = store.get(project.id);
+        request.onsuccess = () => {
+          const current = request.result;
+          if (!current) { setValue(true); return; }
+          const same = current.updatedAt === project.updatedAt && current.title === project.title && current.source === project.source;
+          if (same) store.delete(project.id);
+          setValue(same);
+        };
+      });
+      if (!unchanged) problems.push(`“${project.title}” changed while it was being moved. Reload the page to try again.`);
+    } catch (error) {
+      problems.push(error.message.includes(project.title) ? error.message : `“${project.title}”: ${error.message}`);
+    }
+  }
+  // Carry over unsaved editor work, unless the account already has its own draft.
+  const draft = await readRecovery("guest");
+  if (draft && !await readRecovery(ownerId) && await writeRecovery(draft.source, ownerId)) await clearRecovery("guest");
+  return problems;
+}
+
 async function migrateLocalProjects(ownerId) {
-  if (ownerId === "guest") return;
+  if (ownerId === "guest") return [];
   if (!migrations.has(ownerId)) {
-    const task = (async () => {
-      for (const localOwner of [ownerId, "guest"]) {
-        for (const project of await listLocalProjects(localOwner)) {
-          await cloud.migrate(project, ownerId);
-          const unchanged = await transact("readwrite", (store, setValue) => {
-            const request = store.get(project.id);
-            request.onsuccess = () => {
-              const current = request.result;
-              if (current && current.updatedAt === project.updatedAt && current.title === project.title && current.source === project.source) {
-                store.delete(project.id);
-                setValue(true);
-              } else setValue(false);
-            };
-          });
-          if (!unchanged) throw new Error(`“${project.title}” changed during migration. Its local copy was kept; reload to retry.`);
-        }
-      }
-    })();
-    migrations.set(ownerId, task);
-    task.catch(() => { if (migrations.get(ownerId) === task) migrations.delete(ownerId); });
+    migrations.set(ownerId, moveLocalProjects(ownerId).finally(() => migrations.delete(ownerId)));
   }
   return migrations.get(ownerId);
 }

@@ -4,6 +4,7 @@
     "title": "Dino Runner",
     "description": "Jump over cacti and survive as long as possible.",
     "category": "Arcade",
+    "version": "1.0.0",
     "creator": "CopperKing",
     "controls": [
       "Space or Up Arrow: jump",
@@ -13,7 +14,7 @@
       800,
       400
     ],
-    "featured": true,
+    "featured": false,
     "thumbnail": "./games/site_games/dino-runner/dino-runner.svg",
     "thumbnail_alt": "A dinosaur jumping over cacti on a desert track.",
     "url": "./games/live_games/dino-runner/",
@@ -25,6 +26,7 @@
     "title": "Battle Royale Mini",
     "description": "Outlast the bots and survive the shrinking storm.",
     "category": "Action",
+    "version": "1.0.0",
     "creator": "DaGamerZ",
     "controls": [
       "1–4 or click: choose a game mode",
@@ -49,6 +51,7 @@
     "title": "Iron Vanguard",
     "description": "A side-scrolling run-and-gun: 11 warzones, giant bosses, mechs, hoverbikes and tanks, an inventory, daily missions and more. Play solo or with friends on one keyboard.",
     "category": "Action",
+    "version": "1.0.0",
     "creator": "DaGamerZ",
     "controls": [
       "A / D move, SPACE or W jump, mouse aim, click or J shoot",
@@ -71,6 +74,7 @@
     "title": "Iron Vanguard Simple",
     "description": "A tiny version of Iron Vanguard: one soldier, one level, robots, and a boss at the end.",
     "category": "Action",
+    "version": "1.0.0",
     "creator": "DaGamerZ",
     "controls": [
       "A / D move, W or SPACE jump, J shoot",
@@ -92,6 +96,7 @@
     "title": "Iron Vanguard: Halloween",
     "description": "A spooky Iron Vanguard: fight zombies, bats, skeletons and pumpkin heads through 3 levels and beat King Jack-o'-Lantern, the Swamp Witch and Count Nightfang. 1 or 2 players.",
     "category": "Action",
+    "version": "1.0.0",
     "creator": "DaGamerZ",
     "controls": [
       "1 or 2 players (press 1 or 2)",
@@ -115,6 +120,7 @@
     "title": "Iron Vanguard: Christmas",
     "description": "A snowy Iron Vanguard: fight evil snowmen, ornaments, toy soldiers and robo-elves through 3 levels and beat the Snow Golem, the Frost Dragon and the Toy Tyrant. 1 or 2 players.",
     "category": "Action",
+    "version": "1.0.0",
     "creator": "DaGamerZ",
     "controls": [
       "1 or 2 players (press 1 or 2)",
@@ -136,13 +142,16 @@
   {
     "id": "rotor-rumble",
     "title": "Rotor Rumble",
-    "description": "A top-down helicopter arena shooter: shoot the other helicopters, grab their energy, level up and pick upgrades, and top the leaderboard.",
+    "description": "A top-down helicopter arena shooter against bots: play Free-for-All, Team Battle or Capture the Flag, dodge missiles with flares, and level up to pick upgrades.",
     "category": "Action",
+    "version": "2.0.0",
     "creator": "DaGamerZ",
     "controls": [
-      "W A S D fly, mouse aim, hold click to shoot",
-      "SPACE or right click: missile",
-      "1-7 spend upgrade points, ENTER fly again"
+      "Pick a mode with 1-3, LEFT / RIGHT or the mouse",
+      "W A S D or arrows fly, mouse aim, hold click to shoot",
+      "SHIFT: decoy flares, SPACE or right click: missile (once upgraded)",
+      "1-7 spend upgrade points, ENTER start, respawn or rematch",
+      "ESC back to the title screen"
     ],
     "aspect_ratio": [
       1000,
@@ -160,6 +169,7 @@
     "title": "Block Crawler",
     "description": "A top-down dungeon crawler: pick a Warrior, Archer or Mage, clear room after room, beat a boss every 5 rooms, shop for upgrades and find magic items.",
     "category": "Adventure",
+    "version": "1.0.0",
     "creator": "DaGamerZ",
     "controls": [
       "W A S D move, mouse aim, click or J attack",
@@ -182,6 +192,7 @@
     "title": "Chess",
     "description": "A complete game of chess: play a friend or the computer (3 levels), solve checkmate puzzles, use a chess clock, and try the robot pieces.",
     "category": "Board games",
+    "version": "1.0.0",
     "creator": "DaGamerZ",
     "controls": [
       "Click a piece (or drag it) to move",
@@ -203,6 +214,7 @@
     "title": "Cookie Bakery Tycoon",
     "description": "Click the cookie, buy bakeries that bake for you, catch golden cookies and cookie storms, earn achievements, and prestige for Heavenly Sprinkles.",
     "category": "Idle",
+    "version": "1.0.0",
     "creator": "DaGamerZ",
     "controls": [
       "Click the cookie to bake, click the shop to buy",
@@ -224,6 +236,7 @@
     "title": "Space Bar Smash",
     "description": "Mash SPACE as fast as you can before the time runs out! Combos get crazier the faster you go. Two players: SPACE against ENTER.",
     "category": "Party",
+    "version": "1.0.0",
     "creator": "DaGamerZ",
     "controls": [
       "SPACE start and mash",
@@ -245,6 +258,7 @@
     "title": "Pong",
     "description": "Classic arcade table tennis against the computer or a second player. First to 7 points wins.",
     "category": "Arcade",
+    "version": "1.0.0",
     "creator": "DaGamerZ",
     "controls": [
       "1 / 2: select 1-player or 2-player mode on the menu",
@@ -269,6 +283,7 @@
     "title": "DVD Bounce",
     "description": "The old DVD screensaver: watch the logo bounce and wait for it to hit a corner exactly. Type your own logo text!",
     "category": "Toys",
+    "version": "1.0.0",
     "creator": "DaGamerZ",
     "controls": [
       "SPACE faster / slower, C new colour",
@@ -284,5 +299,61 @@
     "url": "./games/live_games/dvd-bounce/",
     "page_url": "./play.html?game=dvd-bounce",
     "explore": true
+  },
+  {
+    "id": "paint-hide",
+    "title": "Flatlings: Paint & Hide",
+    "description": "Paint yourself pixel-by-pixel to blend into patterned walls and hide from Snoop the seeker robot, or hunt down hidden Flatlings in 3D.",
+    "category": "Arcade",
+    "version": "1.0.0",
+    "creator": "DaGamerZ",
+    "controls": [
+      "WASD / Arrow Keys + Mouse: walk and look",
+      "E: stick to a wall or step off",
+      "TAB: open or close the Paint screen",
+      "Left Click / Space: paint pixels (Paint) or tag a hider (Seek)",
+      "Right Click: grab the wall colour behind a pixel (Paint)",
+      "Shift: run (Seek) | H: hint (-10s, Seek) | V: Snoop's camera (Hide)"
+    ],
+    "aspect_ratio": [
+      1280,
+      720
+    ],
+    "featured": true,
+    "thumbnail": "./games/site_games/paint-hide/thumbnail.svg",
+    "thumbnail_alt": "Camouflaged Flatlings blending into patterned walls while Snoop the seeker robot scans the room.",
+    "url": "./games/live_games/paint-hide/",
+    "page_url": "./play.html?game=paint-hide",
+    "explore": false
+  },
+  {
+    "id": "shattered-sky",
+    "title": "Shattered Sky",
+    "description": "A giant alien ring-ship called the HOLLOW CROWN has parked next to Earth's Moon - and it's pulling the Moon\napart. Its makers are the VEYL: tall crystal-armoured warriors who shatter like glass. They brought an army\nmade of glass too: the GLASS LEGION, glass robots with glowing crystal hearts.\n\nYou are SERGEANT ROOK of Vanguard Squad. Your dropship is shot down and you crash-land on the Moon - and it\nlooks like you're the last one left. Just you and ECHO, the AI in your helmet who cracks jokes... or is it?\nThe final mission: get inside the Hollow Crown and break its core.",
+    "category": "Action",
+    "version": "1.0.0",
+    "creator": "DaGamerZ",
+    "controls": [
+      "Controls:",
+      "A / D            move                      W or SPACE     jump  (S = drop down through a ledge)",
+      "Mouse            aim                       Left click     shoot (hold)",
+      "R                reload                    Q              swap between your 2 guns",
+      "G / right click  throw a grenade           F              melee (a big punch)",
+      "E                pick up a gun / revive a squadmate / get in the BADGER",
+      "In a vehicle:    A / D drive, mouse aims, click fires YOUR gun (twice as fast!), Q switches guns, E gets out",
+      "The STRIDER:     a walking mech - W jumps (land on enemies to STOMP), F punches off monsters riding on your back",
+      "P or ESC         pause",
+      "M                sound on / off"
+    ],
+    "aspect_ratio": [
+      960,
+      600
+    ],
+    "featured": false,
+    "thumbnail": "./games/covers/shattered-sky-dc5a53e0.png",
+    "thumbnail_alt": "Shattered Sky cover image",
+    "url": "./games/live_games/shattered-sky/",
+    "page_url": "./play.html?game=shattered-sky",
+    "explore": false
   }
 ]

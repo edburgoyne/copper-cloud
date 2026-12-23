@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' data: blob: https://cdn.jsdelivr.net; connect-src https://cdn.jsdelivr.net; worker-src data: blob:; img-src 'none'; media-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' data: blob:; connect-src 'none'; worker-src data: blob:; img-src 'none'; media-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Disposable game sandbox</title>
 </head>
 <body>
@@ -36,7 +36,8 @@ function validInput(input) {
   if (["mousemove", "mousedown", "mouseup"].includes(input.type)) {
     return Number.isInteger(input.x) && input.x >= 0 && input.x < 1280 &&
       Number.isInteger(input.y) && input.y >= 0 && input.y < 960 &&
-      Number.isInteger(input.button) && input.button >= 0 && input.button <= 8;
+      Number.isInteger(input.button) && input.button >= 0 && input.button <= 8 &&
+      [input.dx, input.dy].every((move) => move === undefined || (Number.isInteger(move) && Math.abs(move) <= 4000));
   }
   return false;
 }
@@ -50,6 +51,13 @@ addEventListener("securitypolicyviolation", (event) => {
 function stop() {
   stopWorker();
   warned = false;
+}
+// The page supplies the Python engine as data, so games never need the network.
+function validEngine(engine) {
+  if (!engine || typeof engine !== "object") return false;
+  const files = Object.entries(engine);
+  return files.length >= 6 && files.length <= 12 && files.every(([name, data]) =>
+    /^[A-Za-z0-9._-]{1,120}$/.test(name) && data instanceof ArrayBuffer && data.byteLength <= 26214400);
 }
 function launchWorker(runtime, code) {
   try {
@@ -83,6 +91,8 @@ function launchWorker(runtime, code) {
           result.width > 0 && result.height > 0 && result.width <= 1280 && result.height <= 960 &&
           result.pixels instanceof ArrayBuffer && result.pixels.byteLength === result.width * result.height * 4) {
         send(result, [result.pixels]);
+      } else if (result.type === "mouse-capture" && typeof result.on === "boolean") {
+        send({ type: result.type, on: result.on });
       } else if (result.type === "python-error" &&
                  typeof result.errorType === "string" && typeof result.explanation === "string" &&
                  typeof result.traceback === "string" && typeof result.technical === "string" &&
@@ -112,7 +122,7 @@ function launchWorker(runtime, code) {
       stopWorker();
       send({ type: "error", text: `Worker failed: ${error.message || "unknown error"}. Check the browser Console for the underlying error.` });
     };
-    worker.postMessage({ type: "start", code, bootstrap: runtime.bootstrap });
+    worker.postMessage({ type: "start", code, bootstrap: runtime.bootstrap, openglSource: runtime.openglSource, engine: runtime.engine }, Object.values(runtime.engine));
   } catch (error) {
     stop();
     send({ type: "error", text: `Could not create the worker: ${error.message}` });
@@ -140,6 +150,8 @@ addEventListener("message", (event) => {
              typeof message.workerSource === "string" && message.workerSource.length < 100000 &&
              typeof message.errorFormatter === "string" && message.errorFormatter.length < 100000 &&
              typeof message.bootstrap === "string" && message.bootstrap.length < 100000 &&
+             typeof message.openglSource === "string" && message.openglSource.length < 100000 &&
+             validEngine(message.engine) &&
              typeof message.code === "string" && new TextEncoder().encode(message.code).byteLength <= 5242880) {
     launchWorker(message, message.code);
   }

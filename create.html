@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#17191b">
   <meta name="description" content="Learn how to plan, build, and test Python games in the Copper Cloud workshop and Game Studio."><title>Create — Copper Cloud</title>
-  <link rel="icon" type="image/svg+xml" href="./site-assets/favicon.svg"><link rel="stylesheet" href="./site-assets/styles.css?v=20261213"><script src="./site-assets/site.js?v=20261213" defer></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script type="module" src="./site-assets/auth-ui.js?v=20261213"></script><script type="module" src="./site-assets/guide-lessons.js?v=20261213"></script><script type="module" src="./site-assets/studio-projects.js?v=20261212b"></script><script src="./site-assets/game-studio-runtime/studio.js" defer></script>
+  <link rel="icon" type="image/svg+xml" href="./site-assets/favicon.svg"><link rel="stylesheet" href="./site-assets/styles.css?v=20261222b"><script src="./site-assets/site.js?v=20261213" defer></script><script src="./site-assets/vendor/supabase-js-2.121.0.js"></script><script type="module" src="./site-assets/auth-ui.js?v=20261222b"></script><script type="module" src="./site-assets/guide-lessons.js?v=20261222b"></script><script type="module" src="./site-assets/studio-projects.js?v=20261222b"></script><script src="./site-assets/game-studio-runtime/studio.js?v=20261222b" defer></script>
 </head>
 <body data-page="create" data-studio-mode="editor" data-sample-source="./site-assets/game-studio-sample.py" data-sandbox-url="./site-assets/game-studio-runtime/sandbox.html">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -125,16 +125,17 @@
             </div>
           </section>
 
-          <section class="studio-panel" aria-labelledby="preview-heading">
+          <section id="preview-panel" class="studio-panel" aria-labelledby="preview-heading">
             <div class="studio-panel-heading"><div><p class="eyebrow">GAME PREVIEW</p><h3 id="preview-heading">Your game</h3></div><span class="read-only-tag">ISOLATED PREVIEW</span></div>
             <div class="studio-preview"><img src="./site-assets/game-studio-preview.svg" alt="" aria-hidden="true" width="800" height="400"><canvas id="preview" width="800" height="400" tabindex="0" aria-label="Python game preview. Click here to focus keyboard controls."></canvas></div>
             <div class="studio-actions" aria-label="Demo controls">
               <button id="run" class="button button-primary" type="button" disabled>Run</button>
               <button id="stop" class="button button-secondary button-small" type="button" disabled>Stop</button>
               <button id="restart" class="button button-secondary button-small" type="button" disabled>Restart</button>
+              <button id="bigger-preview" class="button button-secondary button-small" type="button" aria-pressed="false">Bigger preview</button>
             </div>
             <p id="status" class="studio-run-status" role="status" data-phase="loading">Loading the editor…</p>
-            <div class="studio-controls"><h4>Preview controls</h4><p>Keyboard and mouse events go to the preview while it is focused. Controls depend on your Python game. A fresh worker is created for each Run or Restart.</p></div>
+            <div class="studio-controls"><h4>Preview controls</h4><p>Keyboard and mouse events go to the preview while it is focused. Controls depend on your Python game. A fresh worker is created for each Run or Restart.</p><p class="studio-3d-note">3D games can use <code>OpenGL.GL</code> and <code>OpenGL.GLU</code> here and in the arcade. Sound doesn’t work in 3D games yet.</p></div>
           </section>
         </div>
 

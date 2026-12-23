@@ -7,11 +7,13 @@
   <meta name="description" content="Review student game submissions for Copper Cloud.">
   <title>Admin — Copper Cloud</title>
   <link rel="icon" type="image/svg+xml" href="./site-assets/favicon.svg">
-  <link rel="stylesheet" href="./site-assets/styles.css">
+  <link rel="stylesheet" href="./site-assets/styles.css?v=20261222b">
   <script src="./site-assets/site.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./site-assets/vendor/supabase-js-2.121.0.js"></script>
   <script type="module" src="./site-assets/auth-ui.js"></script>
-  <script type="module" src="./site-assets/review-submissions.js"></script>
+  <script type="module" src="./site-assets/admin-roles.js"></script>
+  <script type="module" src="./site-assets/admin-publish.js?v=20261222b"></script>
+  <script type="module" src="./site-assets/review-submissions.js?v=20261222b"></script>
 </head>
 <body data-page="submission-review">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -31,33 +33,96 @@
       <p>Review games and help the community keep creating.</p>
     </div>
     <section id="review-access-message" class="empty-state" role="status">Checking reviewer access…</section>
+    <p id="review-action-summary" class="review-action-summary" role="status" hidden></p>
+    <section id="review-detail" class="review-detail" aria-labelledby="review-detail-title" hidden></section>
     <div id="admin-workspace" class="admin-workspace" hidden>
       <div class="admin-workspace-heading"><p id="admin-role-label" class="eyebrow"></p><p id="admin-role-description"></p></div>
       <div class="admin-tabs" role="tablist" aria-label="Admin tools">
         <button type="button" id="admin-tab-submissions" role="tab" aria-controls="review-content" aria-selected="true" tabindex="0">Game submissions</button>
+        <button type="button" id="admin-tab-publish" role="tab" aria-controls="admin-publish" aria-selected="false" tabindex="-1" data-super-admin hidden>Publish games</button>
         <button type="button" id="admin-tab-messages" role="tab" aria-controls="admin-messages" aria-selected="false" tabindex="-1" data-super-admin hidden>Incoming messages</button>
         <button type="button" id="admin-tab-roles" role="tab" aria-controls="admin-roles" aria-selected="false" tabindex="-1" data-super-admin hidden>User roles</button>
       </div>
     <section id="review-content" class="review-content admin-panel" role="tabpanel" aria-labelledby="admin-tab-submissions" tabindex="0" hidden>
-      <p class="admin-panel-intro">Approved games are not published automatically. Adding a game to the arcade remains a manual repository change.</p>
+      <p class="admin-panel-intro">Approving a game does not publish it. A Super Admin adds approved games to the arcade from Publish games.</p>
       <div class="section-heading"><div><p class="eyebrow">OPEN SUBMISSIONS</p><h2 id="review-queue-title">Review queue<span class="heading-dot">.</span></h2><p id="review-count" class="section-intro" role="status">Loading submissions…</p></div></div>
-      <p id="review-action-summary" class="review-action-summary" role="status" hidden></p>
       <p id="review-message" class="empty-state" role="status" hidden></p>
       <div id="review-list" class="review-list" aria-live="polite"></div>
       <div id="review-approved-section" class="review-approved-section" hidden>
-        <div class="section-heading"><div><p class="eyebrow">READY FOR MANUAL PUBLISHING</p><h2 id="review-approved-title">Approved<span class="heading-dot">.</span></h2><p id="review-approved-count" class="section-intro" role="status"></p></div></div>
+        <div class="section-heading"><div><p class="eyebrow">READY TO PUBLISH</p><h2 id="review-approved-title">Approved<span class="heading-dot">.</span></h2><p id="review-approved-count" class="section-intro" role="status"></p></div></div>
         <p id="review-approved-message" class="empty-state" role="status" hidden></p>
         <div id="review-approved-list" class="review-list" aria-live="polite"></div>
       </div>
-      <dialog id="review-detail-dialog" class="review-dialog" aria-labelledby="review-dialog-title"></dialog>
     </section>
     <section id="admin-messages" class="admin-panel admin-placeholder" role="tabpanel" aria-labelledby="admin-tab-messages" tabindex="0" hidden>
       <p class="eyebrow">COMING SOON</p><h2>Incoming messages</h2>
       <p>A place to read and manage incoming messages is planned. Message tools are not available yet.</p>
     </section>
-    <section id="admin-roles" class="admin-panel admin-placeholder" role="tabpanel" aria-labelledby="admin-tab-roles" tabindex="0" hidden>
-      <p class="eyebrow">COMING SOON</p><h2>User roles</h2>
-      <p>A place to manage user roles is planned. Role management tools are not available yet.</p>
+    <section id="admin-publish" class="admin-panel" role="tabpanel" aria-labelledby="admin-tab-publish" tabindex="0" hidden>
+      <h2>Publish games<span class="heading-dot">.</span></h2>
+      <p class="admin-panel-intro">Add a game to the arcade or update one that is already there. Changes appear after the next site build, usually within an hour.</p>
+      <div class="workshop-tabs publish-mode" role="tablist" aria-label="Where the game comes from">
+        <button id="publish-mode-approved" class="workshop-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="publish-form" tabindex="0">Approved game</button>
+        <button id="publish-mode-file" class="workshop-tab" type="button" role="tab" aria-selected="false" aria-controls="publish-form" tabindex="-1">My own file</button>
+      </div>
+      <form id="publish-form" class="publish-form" role="tabpanel" aria-labelledby="publish-mode-approved">
+        <div id="publish-approved-fields" class="publish-group">
+          <label for="publish-submission">Approved game</label>
+          <select id="publish-submission" aria-describedby="publish-submission-help"><option value="">Choose a game</option></select>
+          <p id="publish-submission-help" class="field-help">Its code, cover and details are filled in for you.</p>
+        </div>
+        <label for="publish-game">Publish as</label>
+        <select id="publish-game"><option value="">A new game</option></select>
+        <label for="publish-category">Category</label>
+        <select id="publish-category" name="category" required></select>
+        <details id="publish-details" class="publish-details">
+        <summary>Details</summary>
+        <div class="publish-group">
+        <label for="publish-title">Title</label>
+        <input id="publish-title" name="title" maxlength="100" required>
+        <label for="publish-id">Game ID</label>
+        <input id="publish-id" name="id" maxlength="64" pattern="[a-z0-9]+(-[a-z0-9]+)*" required aria-describedby="publish-id-help">
+        <p id="publish-id-help" class="field-help">Used in the game’s web address. Lowercase letters, numbers and single hyphens. It cannot change later.</p>
+        <label for="publish-description">Description</label>
+        <textarea id="publish-description" name="description" rows="3" maxlength="2000" required></textarea>
+        <label for="publish-controls">Controls, one on each line</label>
+        <textarea id="publish-controls" name="controls" rows="4" maxlength="2000" required></textarea>
+        <div class="publish-row">
+          <div><label for="publish-creator">Creator</label><input id="publish-creator" name="creator" maxlength="60"></div>
+          <div><label for="publish-version">Version</label><input id="publish-version" name="version" maxlength="20" value="1.0.0" required></div>
+        </div>
+        <div class="publish-row">
+          <div><label for="publish-width">Screen width</label><input id="publish-width" name="aspect_width" type="number" min="1" max="8192" required></div>
+          <div><label for="publish-height">Screen height</label><input id="publish-height" name="aspect_height" type="number" min="1" max="8192" required></div>
+        </div>
+        <p class="field-help">Use the two numbers from pygame.display.set_mode.</p>
+        <label for="publish-source">Python code (.py)</label>
+        <input id="publish-source" type="file" accept=".py,text/x-python" aria-describedby="publish-source-note">
+        <p id="publish-source-note" class="field-help"></p>
+        <label for="publish-cover">Cover image</label>
+        <input id="publish-cover" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="publish-cover-note">
+        <p id="publish-cover-note" class="field-help"></p>
+        <label for="publish-alt">Cover description</label>
+        <input id="publish-alt" name="thumbnail_alt" maxlength="300" required aria-describedby="publish-alt-help">
+        <p id="publish-alt-help" class="field-help">Read aloud to players who cannot see the image.</p>
+        </div>
+        </details>
+        <label class="publish-check"><input name="featured" type="checkbox"> Feature on the homepage</label>
+        <label class="publish-check"><input name="explore" type="checkbox" checked> Suggest in the homepage’s other games</label>
+        <p id="publish-message" class="review-action-status" role="status"></p>
+        <div class="publish-actions"><button id="publish-send" class="button button-primary" type="submit" disabled>Publish game</button><button id="publish-remove" class="button button-secondary" type="button" hidden>Remove from arcade</button></div>
+      </form>
+      <h3>Recent changes</h3>
+      <ul id="publish-history" class="admin-log"></ul>
+    </section>
+    <section id="admin-roles" class="admin-panel" role="tabpanel" aria-labelledby="admin-tab-roles" tabindex="0" hidden>
+      <h2>User roles<span class="heading-dot">.</span></h2>
+      <p class="admin-panel-intro">Make a player an Admin, or remove the Admin role. Super Admins can only be added directly in Supabase.</p>
+      <form id="role-search-form" class="role-search"><label for="role-search">Username</label><input id="role-search" type="search" maxlength="20" autocomplete="off"><button class="button button-primary button-small" type="submit">Search</button></form>
+      <p id="role-message" class="review-action-status" role="status"></p>
+      <ul id="role-results" class="role-results"></ul>
+      <h3>Recent changes</h3>
+      <ul id="role-history" class="admin-log"></ul>
     </section>
     </div>
   </main>

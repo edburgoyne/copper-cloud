@@ -26,10 +26,16 @@ const demoSampleId = "dino-runner";
 const demoSamplePath = document.body.dataset.sampleSource || "./samples/basic.py";
 const runtimeBase = document.body.dataset.runtimeBase || "./site-assets/game-studio-runtime/";
 const sandboxUrl = document.body.dataset.sandboxUrl || "./sandbox.html";
+const previewPanel = document.querySelector("#preview-panel");
+const biggerButton = document.querySelector("#bigger-preview");
 const MAX_CODE_BYTES = 5 * 1024 * 1024;
 const MAX_OUTPUT = 100 * 1024;
 const MAX_DIAGNOSTICS = 24 * 1024;
 let trustedSources;
+const engineBase = document.body.dataset.engineBase || "./engine/pyodide/314.0.7/";
+const engineFiles = {};
+let engineLock = null;
+const usesNumpy = (source) => /^\s*(?:import|from)\s+numpy\b/m.test(source);
 let active = null;
 let generation = 0;
 let lastCode = null;
@@ -137,9 +143,27 @@ async function readText(path, signal) {
   return response.text();
 }
 
+async function loadEngineFile(name, signal) {
+  if (engineFiles[name]) return;
+  const response = await fetch(engineBase + name, { signal });
+  if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
+  engineFiles[name] = await response.arrayBuffer();
+}
+// Download the Python engine once per page. Every run gets a fresh copy.
+async function loadEngine(source, signal) {
+  if (!engineLock) {
+    await Promise.all(["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json"]
+      .map((name) => loadEngineFile(name, signal)));
+    engineLock = JSON.parse(new TextDecoder().decode(engineFiles["pyodide-lock.json"]));
+  }
+  const packages = usesNumpy(source) ? ["pygame-ce", "numpy"] : ["pygame-ce"];
+  await Promise.all(packages.map((name) => loadEngineFile(engineLock.packages[name].file_name, signal)));
+}
+
 // Wait briefly for the iframe to terminate its worker before removing the frame.
 function dispose(session) {
   if (!session) return Promise.resolve();
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
   return new Promise((resolve) => {
     let timer;
     function finish() {
@@ -194,14 +218,16 @@ async function run(source) {
   await dispose(previous);
   if (generation !== ownGeneration) return;
 
-  if (!trustedSources) {
+  if (!trustedSources || !engineLock || (!demoMode && usesNumpy(program) && !engineFiles[engineLock.packages.numpy.file_name])) {
     runtimeController = new AbortController();
     const controller = runtimeController;
     const loading = Promise.all([
       readText(`${runtimeBase}worker.mjs`, controller.signal),
       readText(`${runtimeBase}error-format.mjs`, controller.signal),
       readText(`${runtimeBase}pygame_bridge.py`, controller.signal),
-    ]).then(([workerSource, errorFormatter, bootstrap]) => ({ workerSource, errorFormatter, bootstrap }))
+      readText(`${runtimeBase}studio_gl.py`, controller.signal),
+    ]).then(([workerSource, errorFormatter, bootstrap, openglSource]) => ({ workerSource, errorFormatter, bootstrap, openglSource }))
+      .then(async (runtime) => { await loadEngine(program || "", controller.signal); return runtime; })
       .then((runtime) => { trustedSources = runtime; return runtime; });
     runtimePromise = loading;
     runButton.disabled = true;
@@ -244,13 +270,16 @@ addEventListener("message", (event) => {
     session.sent = true;
     session.frame.contentWindow.postMessage(demoMode
       ? { type: "start-demo", sample: demoSampleId }
-      : { type: "start", code: session.source, ...trustedSources }, "*");
+      : { type: "start", code: session.source, ...trustedSources, engine: engineFiles }, "*");
   } else if (message.type === "frame" && Number.isInteger(message.width) && Number.isInteger(message.height) &&
              message.width > 0 && message.height > 0 && message.width <= 1280 && message.height <= 960 &&
              message.pixels instanceof ArrayBuffer && message.pixels.byteLength === message.width * message.height * 4) {
     if (canvas.width !== message.width || canvas.height !== message.height) {
       canvas.width = message.width;
       canvas.height = message.height;
+      // Match the game's shape so it is never stretched.
+      canvas.parentElement.style.aspectRatio = `${message.width} / ${message.height}`;
+      previewPanel?.style.setProperty("--preview-ratio", message.width / message.height);
     }
     canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(message.pixels), message.width, message.height), 0, 0);
     if (!session.firstFrame) {
@@ -259,6 +288,10 @@ addEventListener("message", (event) => {
       appendOutput(`[First frame: ${elapsed}s after Run]\n`);
       setStatus("Running. Click the preview to focus the keyboard.", "running");
     }
+  } else if (message.type === "mouse-capture" && typeof message.on === "boolean") {
+    session.captureMouse = message.on;
+    if (message.on) captureMouse();
+    else if (document.pointerLockElement === canvas) document.exitPointerLock();
   } else if (message.type === "status" && typeof message.text === "string") {
     setStatus(message.text.slice(0, 1000), session.firstFrame ? "running" : "starting");
     if (message.text.startsWith("Running program")) appendOutput(`[Runtime ready: ${(message.elapsed / 1000).toFixed(2)}s]\n`);
@@ -288,6 +321,11 @@ addEventListener("message", (event) => {
   }
 });
 
+// First-person games ask for the mouse with pygame.event.set_grab(True). Browsers
+// allow it only around a click, and Escape always gives the mouse back.
+function captureMouse() {
+  if (active?.captureMouse && document.pointerLockElement !== canvas) canvas.requestPointerLock?.()?.catch?.(() => {});
+}
 function sendInput(input) {
   active?.frame.contentWindow?.postMessage({ type: "input", input }, "*");
 }
@@ -295,17 +333,24 @@ for (const type of ["keydown", "keyup"]) {
   canvas.addEventListener(type, (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(event.code)) event.preventDefault();
+    // A running game may use Tab. Shift+Tab still moves keyboard focus out of the preview.
+    if (active && event.code === "Tab" && !event.shiftKey) event.preventDefault();
     sendInput({ type, code: event.code, key: event.key, repeat: event.repeat });
   });
 }
 canvas.addEventListener("blur", () => sendInput({ type: "blur" }));
 for (const type of ["mousemove", "mousedown", "mouseup"]) {
   canvas.addEventListener(type, (event) => {
-    if (type === "mousedown") canvas.focus();
+    if (type === "mousedown") { canvas.focus(); captureMouse(); }
     const rect = canvas.getBoundingClientRect();
     const x = Math.max(0, Math.min(canvas.width - 1, Math.floor((event.clientX - rect.left) * canvas.width / rect.width)));
     const y = Math.max(0, Math.min(canvas.height - 1, Math.floor((event.clientY - rect.top) * canvas.height / rect.height)));
-    sendInput({ type, x, y, button: event.button + 1 });
+    const input = { type, x, y, button: event.button + 1 };
+    if (type === "mousemove" && document.pointerLockElement === canvas) {
+      input.dx = Math.round(event.movementX * canvas.width / rect.width);
+      input.dy = Math.round(event.movementY * canvas.height / rect.height);
+    }
+    sendInput(input);
   });
 }
 canvas.addEventListener("contextmenu", (event) => event.preventDefault());
@@ -317,6 +362,43 @@ if (copySourceButton && sourceStatus) copySourceButton.addEventListener("click",
 document.querySelector("#copy-error").addEventListener("click", () => {
   copyText(`${errorHeading.textContent}\n${errorExplanation.textContent}\n${errorLocation.textContent}\n${errorTraceback.textContent}`, errorCopyStatus);
 });
+
+// Enlarge the preview in place. The canvas and the running game are not moved
+// or recreated, so nothing restarts.
+let madeInert = [];
+function setBigger(big) {
+  previewPanel.classList.toggle("is-bigger", big);
+  document.body.classList.toggle("has-bigger-preview", big);
+  biggerButton.setAttribute("aria-pressed", String(big));
+  biggerButton.textContent = big ? "Normal size" : "Bigger preview";
+  for (const node of madeInert) node.inert = false;
+  madeInert = [];
+  if (!big) return;
+  // Keep keyboard focus inside the enlarged preview.
+  for (let node = previewPanel; node !== document.body; node = node.parentElement) {
+    for (const sibling of node.parentElement.children) {
+      if (sibling !== node && !sibling.inert && !["IFRAME", "SCRIPT"].includes(sibling.tagName)) {
+        sibling.inert = true;
+        madeInert.push(sibling);
+      }
+    }
+  }
+}
+if (previewPanel && biggerButton) {
+  biggerButton.addEventListener("click", () => {
+    const big = !previewPanel.classList.contains("is-bigger");
+    setBigger(big);
+    if (big && active) canvas.focus();
+  });
+  // Games may use Escape, so it only closes the big view when a button has focus.
+  previewPanel.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && event.target !== canvas && previewPanel.classList.contains("is-bigger")) {
+      setBigger(false);
+      biggerButton.focus();
+    }
+  });
+}
+
 runButton.disabled = true;
 async function initializeStudio() {
   try {

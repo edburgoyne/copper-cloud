@@ -5,6 +5,23 @@ const show = (node, text, error = false) => { if (node) { node.textContent = tex
 const returnTo = () => auth.safeReturnUrl(new URLSearchParams(location.search).get("returnTo"));
 const busy = (form, value) => { const button = form.querySelector('[type="submit"]'); button.disabled = value; button.textContent = value ? "Please wait…" : button.dataset.label; };
 function profileId(session) { return session?.user?.id; }
+// Moves games saved while signed out into the account. Problems are shown on every
+// page, and the browser keeps its copy of any game that could not be moved.
+async function moveLocalGames(userId) {
+  let problems;
+  try { problems = await (await import("./project-store.js")).migrateProjects(userId); }
+  catch (error) { problems = [error.message]; }
+  let banner = $("#move-problem");
+  if (!problems.length) { banner?.remove(); return; }
+  if (!banner) {
+    banner = document.createElement("p");
+    banner.id = "move-problem";
+    banner.className = "move-problem";
+    banner.setAttribute("role", "alert");
+    $("#main")?.prepend(banner);
+  }
+  banner.textContent = `Some games saved in this browser could not move to your account. They are still saved here. ${problems.join(" ")}`;
+}
 async function initNav() {
   document.querySelectorAll(".header-space").forEach((host) => { host.className = "auth-nav"; host.id = "auth-nav"; });
   let renderVersion = 0;
@@ -49,13 +66,7 @@ async function initNav() {
       host.innerHTML = '<a class="auth-nav-link" href="./account.html">Account</a><a class="auth-nav-link" href="./my-games.html">My Games</a><button type="button" class="auth-nav-logout" data-logout>Log Out</button>';
     }
   };
-  const migrateOnSignIn = (session) => {
-    if (!session?.user?.id) return;
-    void import("./project-store.js").then((store) => store.migrateProjects(session.user.id)).catch((error) => {
-      const status = $("#form-status") || $("#project-message");
-      if (status) show(status, `Your local games could not move to your account: ${error.message}`, true);
-    });
-  };
+  const migrateOnSignIn = (session) => { if (session?.user?.id) void moveLocalGames(session.user.id); };
   try { const { data } = await auth.getSession(); await render(data.session); migrateOnSignIn(data.session); auth.onAuthStateChange((_event, session) => { void render(session); migrateOnSignIn(session); }); }
   catch { await render(null); }
   document.addEventListener("click", async (event) => { if (event.target.closest("[data-logout]")) { try { await auth.signOut(); location.href = "./"; } catch { location.reload(); } } });
@@ -76,7 +87,10 @@ function initAuthForm() {
       const email = $("#email").value.trim(); const password = $("#password").value;
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Enter a valid email address.");
       if (mode === "signup") { const username = $("#username").value.trim(); if (!auth.validateUsername(username)) throw new Error("Use 3–20 letters, numbers, or underscores for your username."); if (password.length < 8) throw new Error("Choose a password with at least 8 characters."); if (password !== $("#confirm-password").value) throw new Error("Passwords do not match."); const redirectTo = new URL("./auth.html", location.href); if (new URLSearchParams(location.search).has("returnTo")) redirectTo.searchParams.set("returnTo", returnTo()); const { data, error } = await auth.signUp(username, email, password, redirectTo.href); if (error) throw error; if (data.session) location.href = returnTo(); else show(status, "Check your email for a confirmation link. You can log in after confirming."); }
-      else { const { data, error } = await auth.signIn(email, password); if (error) throw error; if (!data.session) throw new Error("Sign-in did not create a session. Please try again."); location.href = returnTo(); }
+      else { const { data, error } = await auth.signIn(email, password); if (error) throw error; if (!data.session) throw new Error("Sign-in did not create a session. Please try again."); show(status, "Moving your saved games to your account…");
+        // Leaving early is safe: the next page carries on with anything left.
+        await Promise.race([moveLocalGames(data.session.user.id), new Promise((resolve) => { setTimeout(resolve, 20000); })]);
+        location.href = returnTo(); }
     } catch (error) { show(status, error.message && (error.message.startsWith("Use ") || error.message.startsWith("Choose ") || error.message === "Passwords do not match." || error.message === "Enter a valid email address.") ? error.message : auth.authError(error), true); }
     finally { busy(form, false); }
   });
