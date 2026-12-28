@@ -166,6 +166,33 @@
     "explore": true
   },
   {
+    "id": "dominion",
+    "title": "Dominion",
+    "description": "Conquer a continent, one battle at a time. Fly helicopters, fighters and bombers or drive tanks and flak trucks, capture areas with your army, and bring your veterans home. Or battle your friends online.",
+    "category": "Action",
+    "version": "1.0.0",
+    "creator": "CopperKing",
+    "controls": [
+      "Helicopter: W A S D fly, mouse aim, click guns, SPACE or right click rockets",
+      "Planes: the mouse steers, W / S speed, click guns or bombs, SPACE missile (fighter)",
+      "Tank and flak truck: W A S D drive, mouse aim, click to fire",
+      "1-5 or click: pick your next troop",
+      "TAB: look at your other troops, SPACE: take over",
+      "P: pause or retreat",
+      "Online: Versus battle on the title screen, then create a room or join with a 4-letter code"
+    ],
+    "aspect_ratio": [
+      1280,
+      760
+    ],
+    "featured": true,
+    "thumbnail": "./games/site_games/dominion/thumbnail.svg",
+    "thumbnail_alt": "Dominion: blue and red planes and tanks fight over a battlefield split into areas.",
+    "url": "./games/live_games/dominion/",
+    "page_url": "./play.html?game=dominion",
+    "explore": false
+  },
+  {
     "id": "block-crawler",
     "title": "Block Crawler",
     "description": "A top-down dungeon crawler: pick a Warrior, Archer or Mage, clear room after room, beat a boss every 5 rooms, shop for upgrades and find magic items.",
@@ -321,12 +348,12 @@
       1280,
       720
     ],
-    "featured": true,
+    "featured": false,
     "thumbnail": "./games/site_games/paint-hide/thumbnail.svg",
     "thumbnail_alt": "Camouflaged Flatlings blending into patterned walls while Snoop the seeker robot scans the room.",
     "url": "./games/live_games/paint-hide/",
     "page_url": "./play.html?game=paint-hide",
-    "explore": false
+    "explore": true
   },
   {
     "id": "shattered-sky",
