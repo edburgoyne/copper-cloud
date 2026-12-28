@@ -24,6 +24,7 @@ site-assets/                    # shared CSS, JavaScript, and replaceable SVGs
 *.html                          # site pages; create.html holds the Guide and Game Studio
 experiments/browser-pygame-studio/ # Game Studio runtime: sandbox, worker, Pygame and OpenGL support
 games/shared/copper_net.py      # online play for 2D games; see docs/MULTIPLAYER.md
+games/shared/copper_save.py     # saved games in the browser and the player's account; see docs/SAVES.md
 services/game-relay/            # multiplayer relay, deployed to Cloudflare separately by the owner
 supabase/migrations/            # database changes, applied to production by the owner
 GAME_CREATION_GUIDE.md          # student-facing downloadable guide
@@ -65,6 +66,7 @@ Run these from the repository root:
 python scripts/manifest_utils.py
 python -m unittest discover -s tests -v
 node tests/test_frontend.cjs  # optional: requires Node.js, no packages
+node --test tests/test_game_saves.cjs
 python scripts/prepare_games.py
 python scripts/assemble_site.py
 python scripts/check_site.py

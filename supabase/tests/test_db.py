@@ -863,5 +863,42 @@ class SupabaseDatabaseTests(unittest.TestCase):
         self.assertEqual(self.sql("SELECT status FROM public.game_submissions WHERE id=%s", (approved,))[0][0], "implemented")
         self.assertEqual([row[0] for row in self.events(approved)].count("implemented"), 1)
 
+    def test_game_saves_are_private_and_limited(self):
+        ann, bob, admin = self.account(), self.account(), self.account("super_admin")
+        path = "/rest/v1/game_saves"
+        row = {"user_id": ann["id"], "game_id": "dominion", "slot": "campaign", "data": {"turn": 1}}
+        mine = f"{path}?user_id=eq.{ann['id']}&game_id=eq.dominion&slot=eq.campaign"
+        self.assertEqual(api(path, row, ann["token"])[0], 201)
+        self.assertEqual(api(path, row, ann["token"])[0], 409)
+        status, rows = api(mine, token=ann["token"])
+        self.assertEqual((status, rows[0]["data"]), (200, {"turn": 1}))
+
+        # Nobody else can see, change, delete or create it: not other players, admins or visitors.
+        for other in (bob, admin):
+            self.assertEqual(api(mine, token=other["token"]), (200, []))
+            api(mine, {"data": {"turn": 99}}, other["token"], "PATCH")
+            api(mine, token=other["token"], method="DELETE")
+            self.assertGreaterEqual(api(path, row | {"slot": "planted"}, other["token"])[0], 400)
+        self.assertGreaterEqual(api(mine)[0], 400)
+        self.assertGreaterEqual(api(path, row | {"slot": "planted"})[0], 400)
+        self.assertEqual(self.sql("SELECT slot, data FROM public.game_saves WHERE user_id=%s", (ann["id"],)), [("campaign", {"turn": 1})])
+
+        # A save made from an old version changes nothing.
+        first = rows[0]["updated_at"]
+        when = "&updated_at=eq." + quote(first)
+        api(mine + when, {"data": {"turn": 2}}, ann["token"], "PATCH")
+        api(mine + when, {"data": {"turn": 3}}, ann["token"], "PATCH")
+        self.assertEqual(api(mine, token=ann["token"])[1][0]["data"], {"turn": 2})
+
+        for changes in ({"slot": "Bad Slot"}, {"slot": ""}, {"game_id": "../x"}, {"slot": "big", "data": {"x": "y" * 530000}}, {"slot": "none", "data": None}):
+            self.assertGreaterEqual(api(path, row | changes, ann["token"])[0], 400, str(changes)[:60])
+        for changes in ({"user_id": bob["id"]}, {"slot": "other"}, {"updated_at": "2020-01-01T00:00:00Z"}):
+            self.assertGreaterEqual(api(mine, changes, ann["token"], "PATCH")[0], 400)
+
+        self.sql("INSERT INTO public.game_saves (user_id, game_id, slot, data) SELECT %s, 'x', 's' || n, '1' FROM generate_series(1, 299) n", (ann["id"],))
+        self.assertGreaterEqual(api(path, row | {"slot": "one-too-many"}, ann["token"])[0], 400)
+        api(mine, token=ann["token"], method="DELETE")
+        self.assertEqual(api(mine, token=ann["token"]), (200, []))
+
 if __name__ == "__main__":
     unittest.main()

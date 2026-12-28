@@ -69,6 +69,8 @@ The host is always player 1. Guests are 2, 3 and 4. `room.players` lists who is 
 
 ## Testing on your computer
 
-Start the relay (see `services/game-relay/README.md`), open the game from `localhost` in two browser windows, create a room in one and join it from the other. Keep both windows visible, because browsers slow down hidden ones.
+Open the game from `localhost` in two browser windows, create a room in one and join it from the other. Keep both windows visible, because browsers slow down hidden ones. Games on `localhost` use a relay running on your computer (see `services/game-relay/README.md`), or the deployed one if there is none.
+
+To play online with desktop Python, install the `websockets` package in the same environment: `.venv/bin/python -m pip install websockets`.
 
 A game also works with plain Python: copy `games/shared/copper_net.py` next to it and run `pip install websockets`.

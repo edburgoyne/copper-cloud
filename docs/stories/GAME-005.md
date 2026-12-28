@@ -77,6 +77,7 @@ Also added at the owner's request on 2026-12-23:
 - Host and guest code also ran together in all three modes with thousands of broken messages, without a crash.
 - New bots against the old ones in ten simulated Capture the Flag matches of 8 minutes: 25 captures to 10, with 5 matches won and 2 lost. In Team Battle an early version won 138 to 47 and 152 to 39. Results vary a lot between matches.
 - Solo play works with the relay stopped.
+- After publishing, two Chrome browsers on one Mac played Team Battle on the live Cloudflare site at full speed.
 - Not checked: different networks, Safari, Firefox, slow student computers, four real players at once, and a whole match played by people.
 
 ## QA notes

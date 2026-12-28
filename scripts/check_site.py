@@ -27,7 +27,7 @@ def check_site(root=ROOT):
     for filename in (
         "styles.css", "site.js", "logo.svg", "favicon.svg", "game-placeholder.svg",
         "game-studio-sample.py", "game-studio-preview.svg", "supabase-config.js",
-        "supabase-client.js", "auth.js", "auth-ui.js", "guide-lessons.js", "project-store.js", "cloud-projects.js", "my-games.js", "studio-projects.js", "submissions.js", "submission-ui.js", "submission-checklist.js", "review-submissions.js", "admin-publish.js", "admin-roles.js",
+        "supabase-client.js", "auth.js", "auth-ui.js", "guide-lessons.js", "project-store.js", "cloud-projects.js", "my-games.js", "studio-projects.js", "submissions.js", "submission-ui.js", "submission-checklist.js", "review-submissions.js", "admin-publish.js", "admin-roles.js", "game-saves.js",
     ):
         if not (site / "site-assets" / filename).is_file():
             raise ValueError(f"Assembled site asset is missing: {filename}")

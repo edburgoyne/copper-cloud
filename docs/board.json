@@ -223,6 +223,25 @@
         "ENG-002"
       ],
       "spec": "docs/stories/GAME-005.md"
+    },
+    {
+      "id": "ENG-003",
+      "title": "Save game progress to player accounts",
+      "status": "testing",
+      "priority": "medium",
+      "depends_on": [],
+      "spec": "docs/stories/ENG-003.md"
+    },
+    {
+      "id": "GAME-006",
+      "title": "Dominion, a domination campaign",
+      "status": "testing",
+      "priority": "medium",
+      "depends_on": [
+        "ENG-002",
+        "ENG-003"
+      ],
+      "spec": "docs/stories/GAME-006.md"
     }
   ]
 }

@@ -22,7 +22,7 @@ import time
 
 # The address of the deployed relay (services/game-relay). Empty = online play is off.
 RELAY_URL = "wss://copper-cloud-relay.copper-cloud.workers.dev"
-LOCAL_RELAY_URL = "ws://127.0.0.1:8787"        # used while testing on your own computer
+LOCAL_RELAY_URL = "ws://127.0.0.1:8787"        # tried first while testing the site on your own computer
 
 LETTERS = "BCDFGHJKMNPQRTVWXZ"                 # the letters that room codes use
 SENDS_PER_SECOND = 20
@@ -159,13 +159,14 @@ class _DesktopLink:
             threading.Thread(target=self.ws.close, daemon=True).start()
 
 
-def _relay_url():
+def _relay_urls():
+    """The addresses to try, in order. On localhost, the deployed relay is used if none runs here."""
     if WEB:
         import platform
         local = str(platform.window.location.hostname) in ("localhost", "127.0.0.1")
     else:
         local = not RELAY_URL
-    return LOCAL_RELAY_URL if local else RELAY_URL
+    return [url for url in ([LOCAL_RELAY_URL, RELAY_URL] if local else [RELAY_URL]) if url]
 
 
 # ---------------------------------------------------------------------------
@@ -188,11 +189,18 @@ class Room:
         now = time.monotonic()
         self._heard, self._next_ping, self._last_data = now, now + PING_SECONDS, now
         self._link = None
-        url = relay or _relay_url()
-        if not url:
+        self._address = f"{path}&game={game}&version={version}"
+        self._relays = [relay] if relay else _relay_urls()
+        if not self._relays:
             return self._close("off")
+        self._connect()
+
+    def _connect(self):
+        """Try the next relay address."""
+        url = self._relays.pop(0)
+        self._heard = time.monotonic()
         try:
-            self._link = (_WebLink if WEB else _DesktopLink)(f"{url}{path}&game={game}&version={version}")
+            self._link = (_WebLink if WEB else _DesktopLink)(url + self._address)
         except ImportError:
             self._close("no_websockets")
         except Exception:
@@ -255,6 +263,9 @@ class Room:
                 self._data(text)
             elif text[0] == "J":
                 self._news(_read(text[1:]))
+            elif text[0] == "C" and self.status == "connecting" and self._relays:
+                self._link.close()
+                self._connect()
             elif text[0] == "C":
                 self._close("unreachable" if self.status == "connecting" else "lost")
         if self._link is None:

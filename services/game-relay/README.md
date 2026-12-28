@@ -12,7 +12,7 @@ You need Node 22.19 or later. No Cloudflare account is needed. In this folder:
 npx wrangler@4.177.0 dev
 ```
 
-Games opened from `localhost` use this relay automatically. To check it, run this in a second terminal:
+Games opened from `localhost` use this relay automatically while it runs, and the deployed one otherwise. To check it, run this in a second terminal:
 
 ```bash
 node test_relay.mjs

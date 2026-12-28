@@ -41,7 +41,7 @@ STARTUP_PATCHES = (
 # Standard modules that Pygbag's Python leaves out, added next to the games that use them.
 STANDARD_MODULES = {"wave": "pygbag/stdlib/wave.py"}
 # Copper Cloud's own helpers, added the same way.
-SHARED_MODULES = {"copper_net": "games/shared/copper_net.py"}
+SHARED_MODULES = {"copper_net": "games/shared/copper_net.py", "copper_save": "games/shared/copper_save.py"}
 
 
 def load_lock(lock_path=LOCK_PATH):

@@ -234,3 +234,6 @@ playwright-report/
 
 # Cloudflare Wrangler local files
 .wrangler/
+
+# Saved games from playing with desktop Python
+games/site_games/*/saves/
